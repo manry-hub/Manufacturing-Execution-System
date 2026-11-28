@@ -237,7 +237,7 @@ export const SchedulingView: React.FC = () => {
     try {
       await api.scheduleOrder(orderToSchedule.id, {
         machineId: scheduleMachineId,
-        moldId: scheduleMoldId,
+        moldId: scheduleMoldId || undefined,
         plannedStartTime: new Date(scheduleStartTime).toISOString(),
         priority: Number(schedulePriority),
         schedulingNotes: scheduleNotes || undefined,
@@ -319,11 +319,12 @@ export const SchedulingView: React.FC = () => {
       // Real-time Conflict Validation during drag
       let conflict: DragOverSlotState['conflict'] = null;
       const targetMachine = machines.find((m) => m.id === machineId);
+      const isImmMachine = !targetMachine?.stationType || targetMachine.stationType === 'INJECTION_MOLDING';
       const targetTonnage = targetMachine?.clampingTonnage ?? 150;
       const activeMoldCode = activeDragItem?.moldCode;
 
-      // 1. Tonnage Check
-      if (activeMoldCode?.toUpperCase().includes('BUMP') && targetTonnage < 450) {
+      // 1. Tonnage Check (for Injection Molding machines only)
+      if (isImmMachine && activeMoldCode?.toUpperCase().includes('BUMP') && targetTonnage < 450) {
         conflict = {
           type: 'TONNAGE_MISMATCH',
           message: `Tonnage Deficit: Mold ${activeMoldCode} requires ≥ 450T (Machine is ${targetTonnage}T)`,
@@ -1191,9 +1192,9 @@ export const SchedulingView: React.FC = () => {
                   id="sched-mold-select"
                   value={scheduleMoldId}
                   onChange={(e) => setScheduleMoldId(e.target.value)}
-                  required
                   className="w-full bg-[#FFFFFF] border border-[#0B120E24] rounded-md px-3 py-1.5 text-xs text-[#292A2E] focus:outline-none focus:ring-1 focus:ring-[#1868DB]"
                 >
+                  <option value="">None / Discrete Station Tooling</option>
                   {molds.map((mold) => (
                     <option key={mold.id} value={mold.id}>
                       {mold.code} — {mold.name} ({mold.cavityCount} cavities)

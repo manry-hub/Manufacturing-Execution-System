@@ -44,7 +44,7 @@ export class SimulatorService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.initializeBaselineNodes();
-    this.logger.log('SimulatorService initialized with 10 virtual injection molding machines (8 normal, 1 slow cycle, 1 fault candidate)');
+    this.logger.log('SimulatorService initialized with 10 virtual IMMs and 8 PT Hydraxle discrete fabrication/hydraulic machines');
   }
 
   onModuleDestroy() {
@@ -86,6 +86,15 @@ export class SimulatorService implements OnModuleInit, OnModuleDestroy {
         initialStatus: NormalizedStatusEnum.IDLE,
         isFaultCandidate: true,
       },
+      // PT Hydraxle Perkasa Discrete Fabrication & Hydraulic Machinery
+      { code: 'CUT-CNC-01', name: 'Messer CNC Plasma & Plate Shearing System', tonnage: 50, nominalCycleTime: 30.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'SHEARING_CNC' },
+      { code: 'BEND-BYSTRONIC-01', name: 'Bystronic Xpert 400T CNC Press Brake', tonnage: 400, nominalCycleTime: 45.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'PRESS_BRAKE_BENDING' },
+      { code: 'HONE-SUNNEN-01', name: 'Sunnen HTA Vertical Honing Machine', tonnage: 30, nominalCycleTime: 60.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'VERTICAL_HONING' },
+      { code: 'WELD-BAY-01', name: 'Heavy Duty MIG/MAG Karoseri Welding Bay 1', tonnage: 10, nominalCycleTime: 120.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'WELDING_BAY' },
+      { code: 'PAINT-BOOTH-01', name: 'Automated Down-Draft Spray & Bake Paint Booth', tonnage: 15, nominalCycleTime: 90.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'CNC_PAINTING' },
+      { code: 'ASSY-BAY-01', name: 'Chassis Mounting & Final Vehicle Assembly Bay', tonnage: 20, nominalCycleTime: 180.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'ASSEMBLY_BAY' },
+      { code: 'TB-350BAR-01', name: 'High-Pressure Hydraulic Cylinder Test Bench (350 Bar)', tonnage: 35, nominalCycleTime: 200.0, initialStatus: NormalizedStatusEnum.RUNNING, stationType: 'HYDRAULIC_TEST_BENCH' },
+      { code: 'PDI-BAY-01', name: 'Vehicle Pre-Delivery Inspection & Road Test Bay', tonnage: 10, nominalCycleTime: 150.0, initialStatus: NormalizedStatusEnum.IDLE, stationType: 'PDI_STATION' },
     ];
 
     for (let i = 0; i < machineConfigs.length; i++) {
@@ -96,6 +105,7 @@ export class SimulatorService implements OnModuleInit, OnModuleDestroy {
         tonnage: cfg.tonnage,
         nominalCycleTimeSeconds: cfg.nominalCycleTime,
         initialStatus: cfg.initialStatus,
+        stationType: (cfg as any).stationType,
         seed: seed + i * 100,
         isSlowCycleCandidate: cfg.isSlowCycleCandidate,
         isFaultCandidate: cfg.isFaultCandidate,

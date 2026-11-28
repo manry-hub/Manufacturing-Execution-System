@@ -10,6 +10,7 @@ import {
 import { QualityService } from './quality.service.js';
 import { CreateInspectionPlanDto } from './dto/create-inspection-plan.dto.js';
 import { RecordQualityCheckDto } from './dto/record-quality-check.dto.js';
+import { RecordHydraulicTestDto, RecordPdiInspectionDto } from './dto/record-hydraulic-test.dto.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 
@@ -17,6 +18,27 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 @UseGuards(JwtAuthGuard)
 export class QualityController {
   constructor(private readonly qualityService: QualityService) {}
+
+  @Post('hydraulic-test')
+  async recordHydraulicTest(
+    @Body() dto: RecordHydraulicTestDto,
+    @CurrentUser('userId') inspectorId: string,
+  ) {
+    return this.qualityService.recordHydraulicTest(dto, inspectorId);
+  }
+
+  @Get('hydraulic-tests')
+  async findAllHydraulicTests(@Query('unitId') unitId?: string) {
+    return this.qualityService.findAllHydraulicTests(unitId);
+  }
+
+  @Post('pdi-inspection')
+  async recordPdiInspection(
+    @Body() dto: RecordPdiInspectionDto,
+    @CurrentUser('userId') inspectorId: string,
+  ) {
+    return this.qualityService.recordPdiInspection(dto, inspectorId);
+  }
 
   @Post('plans')
   async createPlan(@Body() dto: CreateInspectionPlanDto) {

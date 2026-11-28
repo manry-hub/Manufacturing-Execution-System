@@ -6,6 +6,7 @@ import {
   SERVICE_ACCOUNT_PERMISSIONS,
 } from '../src/common/constants/permissions.constant.js';
 import { seedRealisticMonth } from './seed-realistic-month.js';
+import { seedHydraxleFabrication } from './seed-hydraxle.js';
 
 const prisma = new PrismaClient();
 
@@ -803,6 +804,9 @@ async function main() {
     });
   }
   console.log('✓ Seeded scheduled timeline orders and unscheduled backlog orders for Gantt board.');
+
+  // 12. PT Hydraxle Perkasa Discrete Fabrication & Hydraulic Hoist Seeding
+  await seedHydraxleFabrication(prisma);
 
   console.log('✅ Seeding completed successfully!');
 }

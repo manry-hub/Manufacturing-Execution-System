@@ -89,6 +89,18 @@ export class ProductionController {
     return this.ordersService.updateStepProgress(id, stepId, body);
   }
 
+  @Get('orders/:id/units')
+  @RequirePermissions('production.order.read')
+  async findOrderUnits(@Param('id') id: string) {
+    return this.ordersService.findSerializedUnits(id);
+  }
+
+  @Get('units/:serialNumber/genealogy')
+  @RequirePermissions('production.order.read')
+  async getUnitGenealogy(@Param('serialNumber') serialNumber: string) {
+    return this.ordersService.getUnitGenealogy(serialNumber);
+  }
+
   // ---------------------------------------------------------------------------
   // Production Runs Endpoints
   // ---------------------------------------------------------------------------

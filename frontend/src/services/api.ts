@@ -1,10 +1,18 @@
 import type { LoginResponse } from '../types/auth.js';
 import type { Machine } from '../types/machine.js';
 import type { AndonTicket } from '../types/andon.js';
-import type { ProductionOrder, ProductionRun, Product, Mold, OrderOperationStep } from '../types/production.js';
+import type { ProductionOrder, ProductionRun, Product, Mold, OrderOperationStep, SerializedUnit } from '../types/production.js';
 import type { OeeCalculationResult, PlantOeeResponse, ExecutiveOeeAnalyticsResponse, ExecutiveOeeFilterParams } from '../types/oee.js';
 import type { Material, MaterialLot, RunGenealogy, LotGenealogy, CartonGenealogy, QuarantineResponse, HopperLevel } from '../types/materials.js';
-import type { InspectionPlan, QualityCheck, FirstPieceReleaseStatus, CpkAnalyticsResponse } from '../types/quality.js';
+import type {
+  InspectionPlan,
+  QualityCheck,
+  FirstPieceReleaseStatus,
+  CpkAnalyticsResponse,
+  HydraulicTestRecordDto,
+  RecordHydraulicTestInput,
+  RecordPdiInspectionInput,
+} from '../types/quality.js';
 import type { MoldPmSchedule, MaintenanceWorkOrder } from '../types/maintenance.js';
 import type { PackagingUnit, RunReconciliation, NetworkPrinterInfo, PrintResult } from '../types/packaging.js';
 import type { SchedulingTimelineResponse, MoldChangeoverRule } from '../types/scheduling.js';
@@ -233,6 +241,14 @@ class ApiService {
     });
   }
 
+  public async getOrderSerializedUnits(orderId: string): Promise<SerializedUnit[]> {
+    return this.request<SerializedUnit[]>(`/production/orders/${encodeURIComponent(orderId)}/units`);
+  }
+
+  public async getUnitGenealogy(serialNumber: string): Promise<SerializedUnit> {
+    return this.request<SerializedUnit>(`/production/units/${encodeURIComponent(serialNumber)}/genealogy`);
+  }
+
   public async getRuns(params?: { machineId?: string; status?: string }): Promise<ProductionRun[]> {
     const query = new URLSearchParams();
     if (params?.machineId) query.set('machineId', params.machineId);
@@ -443,6 +459,30 @@ class ApiService {
     return this.request<CpkAnalyticsResponse>(`/quality/cpk${query}`);
   }
 
+  public async getHydraulicTests(unitId?: string): Promise<HydraulicTestRecordDto[]> {
+    const qs = unitId ? `?unitId=${encodeURIComponent(unitId)}` : '';
+    return this.request<HydraulicTestRecordDto[]>(`/quality/hydraulic-tests${qs}`);
+  }
+
+  public async recordHydraulicTest(data: RecordHydraulicTestInput): Promise<HydraulicTestRecordDto> {
+    return this.request<HydraulicTestRecordDto>('/quality/hydraulic-test', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  public async recordPdiInspection(data: RecordPdiInspectionInput): Promise<QualityCheck> {
+    return this.request<QualityCheck>('/quality/pdi-inspection', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  public async getToolings(stationType?: string): Promise<any[]> {
+    const qs = stationType ? `?stationType=${encodeURIComponent(stationType)}` : '';
+    return this.request<any[]>(`/toolings${qs}`);
+  }
+
   // --- Maintenance Endpoints ---
   public async getMoldPmSchedules(moldId: string): Promise<MoldPmSchedule[]> {
     return this.request<MoldPmSchedule[]>(`/maintenance/schedules/mold/${encodeURIComponent(moldId)}`);
@@ -567,7 +607,8 @@ class ApiService {
     orderId: string,
     dto: {
       machineId: string;
-      moldId: string;
+      moldId?: string;
+      toolingId?: string;
       plannedStartTime: string;
       plannedEndTime?: string;
       priority?: number;

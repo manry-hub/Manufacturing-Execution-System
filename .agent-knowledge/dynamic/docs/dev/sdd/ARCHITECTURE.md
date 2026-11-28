@@ -60,7 +60,20 @@ To balance deep vertical equipment telemetry (plastic injection mechanics) with 
    - Allows orders to be executed in **Simple 1-Step Mode** (`Molding -> Completed`) for commodity parts, or **Multi-Step Regulated Mode** (`Molding -> Secondary Finishing -> Packaging Verification`) for high-precision components.
    - Preserves complete backward compatibility with all existing Phase 1–4 dashboards and database structures.
 
-### 1.3 High-Level Diagram
+### 1.3 Discrete Metal Fabrication & Hydraulic Cylinder Architecture Extension (PT Hydraxle Perkasa)
+
+To accommodate heavy commercial vehicle body building (*dump truck bodies*) and telescopic hydraulic cylinder/hoist manufacturing, the core MES provides native discrete manufacturing abstractions:
+
+1. **ERP Work Order Ingestion (`ErpInboundService`)**:
+   - Ingests multi-station discrete production routing steps (`PLASMA_CNC_CUTTING`, `PRESS_BRAKE_BENDING`, `SUBFRAME_WELDING`, `VERTICAL_HONING`, `HYDRAULIC_TEST_BENCH`, `PAINTING_BOOTH`, `PDI_INSPECTION`) directly from external ERP with pre-generated serialized physical units.
+2. **Tooling & Fixture Lifecycle**:
+   - Manages punch & die sets, plasma consumables, honing heads, and weld jigs through `Tooling` master data with stroke/cycle wear tracking and service limits.
+3. **ISO 10100 Hydraulic Proof Testing & PDI Homologation**:
+   - Dedicated quality gate asserting hydrostatic proof pressure $\ge 210\,\text{bar}$, holding duration $\ge 180\,\text{s}$, and pressure drop $\le 2.0\,\text{bar}$ before allowing Pre-Delivery Inspection (PDI) sign-off under Indonesian Ministry of Transportation homologation (PP No. 55 / 2012 / SRUT).
+4. **Mill Heat Number Traceability**:
+   - Digital traveler and Certificate of Conformance (COC) record mill test certificates (EN 10204 Type 3.1) for steel plates (e.g. SSAB Hardox 450) and seamless cold drawn tubes (St52 BK+S).
+
+### 1.4 High-Level Diagram
 
 ```text
 +---------------------------------------------------------------------------------------------------+

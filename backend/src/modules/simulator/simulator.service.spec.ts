@@ -21,15 +21,18 @@ describe('SimulatorService', () => {
     service.onModuleDestroy();
   });
 
-  it('should initialize exactly 10 virtual machine nodes adhering to 8+1+1 baseline', () => {
+  it('should initialize virtual machine nodes including 8+1+1 IMM baseline and Hydraxle fabrication stations', () => {
     const status = service.getStatus();
-    expect(status.nodes.length).toBe(10);
+    expect(status.nodes.length).toBe(18);
 
     const codes = status.nodes.map((n) => n.machineCode);
     for (let i = 1; i <= 10; i++) {
       const expected = `IMM-${String(i).padStart(2, '0')}`;
       expect(codes).toContain(expected);
     }
+    expect(codes).toContain('TB-350BAR-01');
+    expect(codes).toContain('CUT-CNC-01');
+    expect(codes).toContain('BEND-BYSTRONIC-01');
 
     // IMM-09 is slow cycle candidate
     const imm09 = service.getNode('IMM-09');

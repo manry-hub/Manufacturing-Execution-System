@@ -9,9 +9,21 @@ export class StartProductionRunDto {
   @IsNotEmpty()
   machineId!: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  moldId!: string;
+  moldId?: string;
+
+  @IsOptional()
+  @IsString()
+  toolingId?: string;
+
+  @IsOptional()
+  @IsString()
+  stepId?: string;
+
+  @IsOptional()
+  @IsString()
+  serializedUnitId?: string;
 
   @IsOptional()
   @IsString()

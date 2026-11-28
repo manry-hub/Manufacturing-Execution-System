@@ -76,28 +76,43 @@ export class RunsService implements OnModuleInit {
       );
     }
 
-    // 3. Resolve mold and verify compatibility
-    const mold = await this.prisma.mold.findFirst({
-      where: {
-        OR: [{ id: dto.moldId }, { code: dto.moldId }],
-      },
-    });
+    // 3. Resolve tooling and optional mold
+    let tooling: any = null;
+    let mold: any = null;
 
-    if (!mold) {
-      throw new NotFoundException(`Mold identifier "${dto.moldId}" not found`);
+    if (dto.toolingId) {
+      tooling = await this.prisma.tooling.findFirst({
+        where: {
+          OR: [{ id: dto.toolingId }, { code: dto.toolingId }],
+        },
+      });
+      if (!tooling) {
+        throw new NotFoundException(`Tooling identifier "${dto.toolingId}" not found`);
+      }
     }
 
-    const compatibility = await this.prisma.moldProductCompatibility.findFirst({
-      where: {
-        moldId: mold.id,
-        productId: order.productId,
-      },
-    });
+    if (dto.moldId) {
+      mold = await this.prisma.mold.findFirst({
+        where: {
+          OR: [{ id: dto.moldId }, { code: dto.moldId }],
+        },
+      });
+      if (!mold) {
+        throw new NotFoundException(`Mold identifier "${dto.moldId}" not found`);
+      }
 
-    if (!compatibility) {
-      throw new BadRequestException(
-        `Mold "${mold.code}" is not compatible with Product "${order.product.partNumber}"`,
-      );
+      const compatibility = await this.prisma.moldProductCompatibility.findFirst({
+        where: {
+          moldId: mold.id,
+          productId: order.productId,
+        },
+      });
+
+      if (!compatibility) {
+        throw new BadRequestException(
+          `Mold "${mold.code}" is not compatible with Product "${order.product.partNumber}"`,
+        );
+      }
     }
 
     // 4. Create Run Transactionally
@@ -109,7 +124,8 @@ export class RunsService implements OnModuleInit {
         data: {
           productionOrderId: order.id,
           machineId: machine.id,
-          moldId: mold.id,
+          moldId: mold?.id ?? null,
+          toolingId: tooling?.id ?? null,
           status: initialStatus,
           startTime: new Date(),
           totalShots: 0,
@@ -120,6 +136,7 @@ export class RunsService implements OnModuleInit {
           productionOrder: { include: { product: true } },
           machine: true,
           mold: true,
+          tooling: true,
         },
       });
 
@@ -150,7 +167,7 @@ export class RunsService implements OnModuleInit {
         orderNumber: order.orderNumber,
         externalOrderRef: order.externalOrderRef,
         machineCode: machine.code,
-        moldCode: mold.code,
+        moldCode: mold?.code ?? 'N/A',
         startTime: run.startTime,
       });
     }
@@ -290,8 +307,9 @@ export class RunsService implements OnModuleInit {
   async recordScrap(runId: string, dto: RecordScrapDto) {
     const run = await this.findOne(runId);
 
+    const cavityCount = run.mold?.cavityCount ?? 1;
     const newRejectQuantity = run.rejectQuantity + dto.rejectQuantity;
-    const totalPartsProduced = run.totalShots * run.mold.cavityCount;
+    const totalPartsProduced = run.totalShots * cavityCount;
     const newGoodQuantity = Math.max(0, totalPartsProduced - newRejectQuantity);
 
     return this.prisma.productionRun.update({
@@ -337,40 +355,44 @@ export class RunsService implements OnModuleInit {
         return;
       }
 
+      const cavityCount = activeRun.mold?.cavityCount ?? 1;
+
       await this.prisma.productionRun.update({
         where: { id: activeRun.id },
         data: {
           totalShots: { increment: 1 },
-          goodQuantity: { increment: activeRun.mold.cavityCount },
+          goodQuantity: { increment: cavityCount },
         },
       });
 
-      // Update mold cumulative shots
-      const updatedMold = await this.prisma.mold.update({
-        where: { id: activeRun.moldId },
-        data: {
-          totalShots: { increment: 1 },
-        },
-      });
-
-      // Broadcast mold stroke accumulation and hopper resin depletion
-      if (this.gateway) {
-        this.gateway.broadcastMaintenanceEvent('mold:stroke_accumulated', {
-          moldId: activeRun.moldId,
-          machineId,
-          totalShots: Number(updatedMold.totalShots),
+      // Update mold cumulative shots if mold is bound
+      if (activeRun.moldId) {
+        const updatedMold = await this.prisma.mold.update({
+          where: { id: activeRun.moldId },
+          data: {
+            totalShots: { increment: 1 },
+          },
         });
 
-        const consumedKg = Math.round(activeRun.mold.cavityCount * 0.025 * 1000) / 1000;
-        this.gateway.broadcastMaterialsEvent('materials:hopper_depleted', {
-          runId: activeRun.id,
-          machineId,
-          consumedKg,
-        });
+        // Broadcast mold stroke accumulation and hopper resin depletion
+        if (this.gateway) {
+          this.gateway.broadcastMaintenanceEvent('mold:stroke_accumulated', {
+            moldId: activeRun.moldId,
+            machineId,
+            totalShots: Number(updatedMold.totalShots),
+          });
+
+          const consumedKg = Math.round(cavityCount * 0.025 * 1000) / 1000;
+          this.gateway.broadcastMaterialsEvent('materials:hopper_depleted', {
+            runId: activeRun.id,
+            machineId,
+            consumedKg,
+          });
+        }
+
+        // Hook PM schedule threshold evaluation
+        await this.maintenanceService.checkMoldPmThreshold(activeRun.moldId, updatedMold.totalShots);
       }
-
-      // Hook PM schedule threshold evaluation
-      await this.maintenanceService.checkMoldPmThreshold(activeRun.moldId, updatedMold.totalShots);
     } catch (error) {
       this.logger.error(`Error handling cycle completion for active run on ${machineId}: ${(error as Error).message}`);
     }

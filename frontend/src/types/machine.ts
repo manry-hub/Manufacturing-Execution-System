@@ -36,6 +36,12 @@ export interface TelemetryMetrics {
   hydraulicOilTempCelsius?: number;
   moldTempFixedCelsius?: number;
   moldTempMovingCelsius?: number;
+  testPressureBar?: number;
+  pressureDropBar?: number;
+  cutStrokes?: number;
+  bendCycles?: number;
+  honingStrokes?: number;
+  paintThicknessMicrons?: number;
 }
 
 export interface MachineCurrentState {
@@ -65,6 +71,11 @@ export interface Machine {
   code: string;
   name: string;
   areaId: string;
+  stationType?: string;
+  plcIpAddress?: string | null;
+  plcPort?: number | null;
+  plcProtocol?: string | null;
+  plcDeviceId?: string | null;
   tonnage: number;
   clampingTonnage?: number;
   shotCapacityGrams?: number;
