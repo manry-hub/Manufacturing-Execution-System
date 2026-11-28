@@ -151,14 +151,16 @@ export class SchedulingService {
 
         const conflicts: TimelineBlockConflict[] = [];
 
-        // Check 1: Tonnage mismatch
-        const moldReqTonnage = this.resolveMoldRequiredTonnage(order.assignedMold?.code);
-        if (machine.clampingTonnage && moldReqTonnage > machine.clampingTonnage) {
-          conflicts.push({
-            type: 'TONNAGE_MISMATCH',
-            severity: 'CRITICAL',
-            message: `Tonnage Mismatch: Mold ${order.assignedMold?.code ?? 'Required'} needs ${moldReqTonnage}T clamping force, but ${machine.code} provides only ${machine.clampingTonnage}T.`,
-          });
+        // Check 1: Tonnage mismatch (only if mold is assigned to molding machine)
+        if (order.assignedMold && machine.clampingTonnage) {
+          const moldReqTonnage = this.resolveMoldRequiredTonnage(order.assignedMold.code);
+          if (moldReqTonnage > machine.clampingTonnage) {
+            conflicts.push({
+              type: 'TONNAGE_MISMATCH',
+              severity: 'CRITICAL',
+              message: `Tonnage Mismatch: Mold ${order.assignedMold.code} needs ${moldReqTonnage}T clamping force, but ${machine.code} provides only ${machine.clampingTonnage}T.`,
+            });
+          }
         }
 
         // Check 2: Tooling collision across other machines
@@ -312,11 +314,13 @@ export class SchedulingService {
       throw new NotFoundException(`Machine with ID ${dto.machineId} not found`);
     }
 
-    const mold = await this.prisma.mold.findUnique({
-      where: { id: dto.moldId },
-      include: { compatibilities: true },
-    });
-    if (!mold) {
+    const mold = dto.moldId
+      ? await this.prisma.mold.findUnique({
+          where: { id: dto.moldId },
+          include: { compatibilities: true },
+        })
+      : null;
+    if (dto.moldId && !mold) {
       throw new NotFoundException(`Mold with ID ${dto.moldId} not found`);
     }
 
@@ -330,9 +334,13 @@ export class SchedulingService {
       }
     } else {
       // Automatic runtime calculation: (targetQty * 1.02 / cavities) * cycleTime
-      const compat = mold.compatibilities.find((c) => c.productId === order.productId);
-      const cycleTime = compat ? Number(compat.idealCycleTime) : Number(order.product.standardCycleTime ?? 20);
-      const cavities = Math.max(1, mold.cavityCount);
+      let cycleTime = Number(order.product.standardCycleTime ?? 20);
+      let cavities = 1;
+      if (mold) {
+        const compat = mold.compatibilities.find((c) => c.productId === order.productId);
+        if (compat) cycleTime = Number(compat.idealCycleTime);
+        cavities = Math.max(1, mold.cavityCount);
+      }
       const totalShots = Math.ceil((order.targetQuantity * 1.02) / cavities);
       const durationSeconds = totalShots * cycleTime;
       endTime = new Date(startTime.getTime() + durationSeconds * 1000);
@@ -342,7 +350,7 @@ export class SchedulingService {
       where: { id: orderId },
       data: {
         assignedMachineId: dto.machineId,
-        assignedMoldId: dto.moldId,
+        assignedMoldId: dto.moldId ?? null,
         plannedStartTime: startTime,
         plannedEndTime: endTime,
         priority: dto.priority ?? order.priority,
@@ -379,7 +387,7 @@ export class SchedulingService {
         orderNumber: order.orderNumber,
         externalOrderRef: order.externalOrderRef,
         assignedMachineCode: machine.code,
-        assignedMoldCode: mold.code,
+        assignedMoldCode: mold?.code ?? 'N/A',
         plannedStartTime: startTime,
         plannedEndTime: endTime,
       });

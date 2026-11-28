@@ -72,19 +72,21 @@ export class OeeService {
       operatingTimeSeconds = plannedProductionTimeSeconds;
     }
 
-    // Retrieve ideal cycle time from compatibility matrix
-    const compatibility = await this.prisma.moldProductCompatibility.findFirst({
-      where: {
-        moldId: run.moldId,
-        productId: run.productionOrder.productId,
-      },
-    });
+    // Retrieve ideal cycle time from compatibility matrix if mold exists
+    const compatibility = run.moldId
+      ? await this.prisma.moldProductCompatibility.findFirst({
+          where: {
+            moldId: run.moldId,
+            productId: run.productionOrder.productId,
+          },
+        })
+      : null;
 
     const idealCycleTimeSeconds = compatibility
       ? Number(compatibility.idealCycleTime)
       : Number(run.productionOrder.product.standardCycleTime);
 
-    const totalPartsProduced = run.totalShots * run.mold.cavityCount;
+    const totalPartsProduced = run.totalShots * (run.mold?.cavityCount ?? 1);
     const goodPartsCount = run.goodQuantity;
 
     const metrics = OeeCalculator.calculate({
@@ -176,7 +178,7 @@ export class OeeService {
 
     if (runsInWindow.length > 0) {
       for (const r of runsInWindow) {
-        totalPartsProduced += r.totalShots * r.mold.cavityCount;
+        totalPartsProduced += r.totalShots * (r.mold?.cavityCount ?? 1);
         goodPartsCount += r.goodQuantity;
       }
       idealCycleTimeSeconds = Number(runsInWindow[0].productionOrder.product.standardCycleTime);

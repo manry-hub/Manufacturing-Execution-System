@@ -33,6 +33,16 @@ describe('QualityService', () => {
       qualityCheckSample: {
         findMany: vi.fn(),
       },
+      serializedUnit: {
+        findFirst: vi.fn(),
+        update: vi.fn(),
+      },
+      machine: {
+        findFirst: vi.fn(),
+      },
+      hydraulicTestRecord: {
+        create: vi.fn(),
+      },
     };
 
     service = new QualityService(mockPrisma as unknown as PrismaService);
@@ -249,6 +259,95 @@ describe('QualityService', () => {
       expect(result.metrics).toHaveLength(1);
       expect(result.metrics[0].status).toBe('CAPABLE');
       expect(result.metrics[0].cpk).toBe(99.99);
+    });
+  });
+
+  describe('Hydraulic Testing & PDI Inspection', () => {
+    it('should record PASSED hydraulic test when test pressure >= 200 bar, holding time >= 180s, and pressure drop <= 2 bar', async () => {
+      mockPrisma.serializedUnit.findFirst.mockResolvedValue({
+        id: 'unit-1',
+        serialNumber: 'CYL-TEL-2026-001',
+      });
+      mockPrisma.machine.findFirst.mockResolvedValue({
+        id: 'bench-1',
+        code: 'TB-350BAR-01',
+      });
+      mockPrisma.hydraulicTestRecord.create.mockResolvedValue({
+        id: 'htr-1',
+        resultStatus: 'PASSED',
+        testPressureBar: new Prisma.Decimal(210),
+        pressureDropBar: new Prisma.Decimal(0.5),
+      });
+
+      const result = await service.recordHydraulicTest(
+        {
+          unitId: 'unit-1',
+          machineId: 'bench-1',
+          testPressureBar: 210,
+          holdingTimeSeconds: 180,
+          pressureDropBar: 0.5,
+          reliefValveCrackBar: 230,
+        },
+        'tech-1',
+      );
+
+      expect(result.resultStatus).toBe('PASSED');
+      expect(mockPrisma.serializedUnit.update).toHaveBeenCalledWith({
+        where: { id: 'unit-1' },
+        data: { status: 'TEST_PASSED' },
+      });
+    });
+
+    it('should record FAILED hydraulic test when pressure drop exceeds 2.0 bar', async () => {
+      mockPrisma.serializedUnit.findFirst.mockResolvedValue({
+        id: 'unit-1',
+        serialNumber: 'CYL-TEL-2026-001',
+      });
+      mockPrisma.machine.findFirst.mockResolvedValue({
+        id: 'bench-1',
+        code: 'TB-350BAR-01',
+      });
+      mockPrisma.hydraulicTestRecord.create.mockResolvedValue({
+        id: 'htr-2',
+        resultStatus: 'FAILED',
+        testPressureBar: new Prisma.Decimal(210),
+        pressureDropBar: new Prisma.Decimal(4.8),
+      });
+
+      const result = await service.recordHydraulicTest(
+        {
+          unitId: 'unit-1',
+          machineId: 'bench-1',
+          testPressureBar: 210,
+          holdingTimeSeconds: 180,
+          pressureDropBar: 4.8,
+        },
+        'tech-1',
+      );
+
+      expect(result.resultStatus).toBe('FAILED');
+      expect(mockPrisma.serializedUnit.update).toHaveBeenCalledWith({
+        where: { id: 'unit-1' },
+        data: { status: 'IN_FABRICATION' },
+      });
+    });
+
+    it('should prevent PDI RELEASED if latest hydraulic test failed', async () => {
+      mockPrisma.serializedUnit.findFirst.mockResolvedValue({
+        id: 'unit-1',
+        serialNumber: 'CYL-TEL-2026-001',
+        hydraulicTests: [{ resultStatus: 'FAILED' }],
+      });
+
+      await expect(
+        service.recordPdiInspection(
+          {
+            unitId: 'unit-1',
+            disposition: 'RELEASED',
+          },
+          'inspector-1',
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

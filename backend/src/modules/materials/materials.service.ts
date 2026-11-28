@@ -240,8 +240,8 @@ export class MaterialsService {
         name: run.machine.name,
       },
       mold: {
-        code: run.mold.code,
-        cavities: run.mold.cavityCount,
+        code: run.mold?.code ?? 'N/A',
+        cavities: run.mold?.cavityCount ?? 1,
       },
       runStatus: run.status,
       totalShots: run.totalShots,
@@ -349,8 +349,8 @@ export class MaterialsService {
         name: run.machine.name,
       },
       mold: {
-        code: run.mold.code,
-        cavities: run.mold.cavityCount,
+        code: run.mold?.code ?? 'N/A',
+        cavities: run.mold?.cavityCount ?? 1,
       },
       rawMaterials: run.consumptions.map((c) => ({
         consumptionId: c.id,

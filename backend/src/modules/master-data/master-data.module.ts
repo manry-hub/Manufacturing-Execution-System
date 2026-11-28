@@ -9,6 +9,8 @@ import { ProductsService } from './services/products.service.js';
 import { ProductsController } from './products.controller.js';
 import { MoldsService } from './services/molds.service.js';
 import { MoldsController } from './molds.controller.js';
+import { ToolingsService } from './services/toolings.service.js';
+import { ToolingsController } from './toolings.controller.js';
 
 @Module({
   controllers: [
@@ -17,6 +19,7 @@ import { MoldsController } from './molds.controller.js';
     MachinesController,
     ProductsController,
     MoldsController,
+    ToolingsController,
   ],
   providers: [
     PlantsService,
@@ -24,6 +27,7 @@ import { MoldsController } from './molds.controller.js';
     MachinesService,
     ProductsService,
     MoldsService,
+    ToolingsService,
   ],
   exports: [
     PlantsService,
@@ -31,6 +35,7 @@ import { MoldsController } from './molds.controller.js';
     MachinesService,
     ProductsService,
     MoldsService,
+    ToolingsService,
   ],
 })
 export class MasterDataModule {}

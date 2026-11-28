@@ -15,6 +15,8 @@ import { PpssInboundService } from './services/ppss-inbound.service.js';
 import { PpssWebhookService } from './services/ppss-webhook.service.js';
 import { PlmInboundService } from './services/plm-inbound.service.js';
 import { QmsInboundService } from './services/qms-inbound.service.js';
+import { ErpInboundService } from './services/erp-inbound.service.js';
+import { ErpWorkOrderInboundDto } from './dto/erp-work-order-inbound.dto.js';
 import { InboundProductionOrderDto } from './dto/inbound-production-order.dto.js';
 import { UpdateInboundOrderDto } from './dto/update-inbound-order.dto.js';
 import { WebhookConfigDto } from './dto/webhook-config.dto.js';
@@ -34,8 +36,28 @@ export class IntegrationController {
     private readonly webhookService: PpssWebhookService,
     private readonly plmService: PlmInboundService,
     private readonly qmsService: QmsInboundService,
+    private readonly erpInboundService: ErpInboundService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * Ingest a planned production order from external ERP (Hydraxle Fabrication & Hydraulic Assembly).
+   */
+  @Post('erp/work-orders')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions('integration.ppss.order.write')
+  async ingestErpWorkOrder(@Body() dto: ErpWorkOrderInboundDto) {
+    return this.erpInboundService.ingestWorkOrder(dto);
+  }
+
+  /**
+   * List all active ERP-synced orders.
+   */
+  @Get('erp/work-orders')
+  @RequirePermissions('integration.ppss.order.read')
+  async listErpWorkOrders() {
+    return this.erpInboundService.getActiveErpOrders();
+  }
 
   /**
    * Ingest a planned production order from external PPSS.

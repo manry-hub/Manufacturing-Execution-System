@@ -61,7 +61,7 @@ export const MachineCard: React.FC<MachineCardProps> = ({
                 {machine.code}
               </h3>
               <span className="text-xs font-mono text-[#505258] bg-[#F1F2F4] px-1.5 py-0.5 rounded-[3px] border border-[#DCDFE4]">
-                {tonnageValue}T
+                {machine.stationType ? machine.stationType.replace(/_/g, ' ') : `${tonnageValue}T`}
               </span>
             </div>
             <p className="text-xs text-[#505258] line-clamp-1">{machine.name}</p>

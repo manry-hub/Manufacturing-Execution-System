@@ -56,6 +56,39 @@ export class EventMetricsDto {
   @IsNumber()
   cycleTimeSeconds?: number;
 
+  // Fabrication & Discrete Machinery Metrics
+  @IsOptional()
+  @IsNumber()
+  cutStrokes?: number; // Shearing / CNC Plasma
+
+  @IsOptional()
+  @IsNumber()
+  bendCycles?: number; // Press Brake Bending
+
+  @IsOptional()
+  @IsNumber()
+  honingStrokes?: number; // Vertical Honing
+
+  @IsOptional()
+  @IsNumber()
+  honingSpindleRpm?: number;
+
+  @IsOptional()
+  @IsNumber()
+  testPressureBar?: number; // Hydraulic Test Bench
+
+  @IsOptional()
+  @IsNumber()
+  pressureDropBar?: number;
+
+  @IsOptional()
+  @IsNumber()
+  holdDurationSeconds?: number;
+
+  @IsOptional()
+  @IsNumber()
+  paintThicknessMicrons?: number; // CNC Painting Booth
+
   @IsOptional()
   @IsNumber()
   injectionTimeSeconds?: number;
@@ -93,6 +126,18 @@ export class EventContextDto {
   @IsOptional()
   @IsString()
   moldId?: string;
+
+  @IsOptional()
+  @IsString()
+  toolingId?: string;
+
+  @IsOptional()
+  @IsString()
+  serializedUnitId?: string;
+
+  @IsOptional()
+  @IsString()
+  stepId?: string;
 }
 
 export class EventFaultDto {

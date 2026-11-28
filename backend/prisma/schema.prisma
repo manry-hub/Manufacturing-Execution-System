@@ -235,6 +235,11 @@ model Machine {
   areaId          String   @map("area_id")
   code            String   @unique @db.VarChar(50)
   name            String   @db.VarChar(150)
+  stationType     String   @default("ASSEMBLY_BAY") @map("station_type") @db.VarChar(50) // SHEARING_CNC, PRESS_BRAKE_BENDING, VERTICAL_HONING, WELDING_BAY, CNC_PAINTING, ASSEMBLY_BAY, HYDRAULIC_TEST_BENCH, PDI_STATION
+  plcIpAddress    String?  @map("plc_ip_address") @db.VarChar(50)
+  plcPort         Int?     @map("plc_port")
+  plcProtocol     String?  @default("MQTT") @map("plc_protocol") @db.VarChar(30) // MQTT, OPC_UA, MODBUS_TCP, REST_IOT
+  plcDeviceId     String?  @map("plc_device_id") @db.VarChar(100)
   clampingTonnage Int?     @map("clamping_tonnage")
   isVirtual       Boolean  @default(true) @map("is_virtual")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -249,6 +254,7 @@ model Machine {
   maintenanceWorkOrders MaintenanceWorkOrder[]
   scheduledOrders       ProductionOrder[]          @relation("MachineScheduledOrders")
   operatingSchedules    MachineOperatingSchedule[]
+  hydraulicTestRecords  HydraulicTestRecord[]
 
   @@index([areaId], name: "idx_machine_area")
   @@map("machines")
@@ -324,6 +330,7 @@ model Product {
   id                String   @id @default(uuid())
   partNumber        String   @unique @map("part_number") @db.VarChar(100)
   name              String   @db.VarChar(200)
+  category          String   @default("DUMP_BODY") @db.VarChar(50) // DUMP_BODY, HYDRAULIC_HOIST, TRAILER_TANK_MIXER, COMPONENT
   standardCycleTime Decimal  @map("standard_cycle_time") @db.Decimal(8, 2)
   createdAt         DateTime @default(now()) @map("created_at")
 
@@ -333,6 +340,22 @@ model Product {
   recipes          RecipeMaster[]
 
   @@map("products")
+}
+
+model Tooling {
+  id            String   @id @default(uuid())
+  code          String   @unique @db.VarChar(50)
+  name          String   @db.VarChar(150)
+  toolingType   String   @map("tooling_type") @db.VarChar(50) // BENDING_DIE, BENDING_PUNCH, HONING_HEAD, WELDING_FIXTURE, TEST_FIXTURE
+  maxCycles     Int?     @map("max_cycles")
+  currentCycles Int      @default(0) @map("current_cycles")
+  status        String   @default("AVAILABLE") @db.VarChar(30) // AVAILABLE, IN_USE, MAINTENANCE, RETIRED
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  runs                  ProductionRun[]
+  maintenanceWorkOrders MaintenanceWorkOrder[]
+
+  @@map("toolings")
 }
 
 model Mold {
@@ -434,23 +457,32 @@ model ProductionOrder {
   sequenceOrder     Int       @default(0) @map("sequence_order")
   schedulingNotes   String?   @map("scheduling_notes") @db.VarChar(255)
 
-  // External PPSS Integration extensions
+  // External ERP Integration extensions
   externalOrderRef     String?   @map("external_order_ref") @db.VarChar(100)
+  erpWorkOrderRef      String?   @map("erp_work_order_ref") @db.VarChar(100)
+  customerName         String?   @map("customer_name") @db.VarChar(150)
+  salesOrderRef        String?   @map("sales_order_ref") @db.VarChar(100)
+  chassisModel         String?   @map("chassis_model") @db.VarChar(100)
+  bodyFamily           String?   @map("body_family") @db.VarChar(50)
+  vinSerialPrefix      String?   @map("vin_serial_prefix") @db.VarChar(30)
   dueDate              DateTime? @map("due_date")
-  externalSyncStatus   String    @default("LOCAL") @map("external_sync_status") @db.VarChar(30) // LOCAL, SYNCED_FROM_PPSS, DESYNC_ALERT
+  externalSyncStatus   String    @default("LOCAL") @map("external_sync_status") @db.VarChar(30) // LOCAL, SYNCED_FROM_ERP, DESYNC_ALERT
   suggestedMachineCode String?   @map("suggested_machine_code") @db.VarChar(50)
 
-  product         Product              @relation(fields: [productId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  assignedMachine Machine?             @relation("MachineScheduledOrders", fields: [assignedMachineId], references: [id], onUpdate: NoAction, onDelete: SetNull)
-  assignedMold    Mold?                @relation("MoldScheduledOrders", fields: [assignedMoldId], references: [id], onUpdate: NoAction, onDelete: SetNull)
-  runs            ProductionRun[]
-  operationSteps  OrderOperationStep[]
+  product           Product                 @relation(fields: [productId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  assignedMachine   Machine?                @relation("MachineScheduledOrders", fields: [assignedMachineId], references: [id], onUpdate: NoAction, onDelete: SetNull)
+  assignedMold      Mold?                   @relation("MoldScheduledOrders", fields: [assignedMoldId], references: [id], onUpdate: NoAction, onDelete: SetNull)
+  runs              ProductionRun[]
+  operationSteps    OrderOperationStep[]
+  serializedUnits   SerializedUnit[]
+  requiredMaterials OrderRequiredMaterial[]
 
   @@index([productId], name: "idx_po_product")
   @@index([status], name: "idx_po_status")
   @@index([assignedMachineId, plannedStartTime], name: "idx_po_machine_schedule")
   @@index([assignedMoldId], name: "idx_po_assigned_mold")
   @@index([externalOrderRef], name: "idx_po_external_ref")
+  @@index([erpWorkOrderRef], name: "idx_po_erp_wo_ref")
   @@map("production_orders")
 }
 
@@ -458,7 +490,8 @@ model ProductionRun {
   id                String    @id @default(uuid())
   productionOrderId String    @map("production_order_id")
   machineId         String    @map("machine_id")
-  moldId            String    @map("mold_id")
+  moldId            String?   @map("mold_id")
+  toolingId         String?   @map("tooling_id")
   status            String    @default("SETUP") @db.VarChar(30)
   totalShots        Int       @default(0) @map("total_shots")
   goodQuantity      Int       @default(0) @map("good_quantity")
@@ -468,7 +501,8 @@ model ProductionRun {
 
   productionOrder ProductionOrder          @relation(fields: [productionOrderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   machine         Machine                  @relation(fields: [machineId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  mold            Mold                     @relation(fields: [moldId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  mold            Mold?                    @relation(fields: [moldId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  tooling         Tooling?                 @relation(fields: [toolingId], references: [id], onUpdate: NoAction, onDelete: SetNull)
   currentStates   MachineCurrentState[]
   oeeResults      OeeResult[]
   consumptions    RunMaterialConsumption[]
@@ -478,6 +512,8 @@ model ProductionRun {
   @@index([productionOrderId], name: "idx_pr_order")
   @@index([machineId], name: "idx_pr_machine")
   @@index([status], name: "idx_pr_status")
+  @@index([moldId], name: "idx_pr_mold")
+  @@index([toolingId], name: "idx_pr_tooling")
   @@map("production_runs")
 }
 
@@ -605,11 +641,12 @@ model Material {
   id          String   @id @default(uuid())
   code        String   @unique @db.VarChar(50)
   name        String   @db.VarChar(150)
-  category    String   @db.VarChar(50) // BASE_RESIN, MASTERBATCH, ADDITIVE, REGRIND
+  category    String   @db.VarChar(50) // STEEL_PLATE, SEAMLESS_PIPE, CYLINDER_COMPONENT, HYDRAULIC_VALVE, WELDING_WIRE, COATING_PAINT, BASE_RESIN
   densityGcm3 Decimal? @map("density_gcm3") @db.Decimal(6, 4)
   createdAt   DateTime @default(now()) @map("created_at")
 
-  lots MaterialLot[]
+  lots              MaterialLot[]
+  requiredMaterials OrderRequiredMaterial[]
 
   @@map("materials")
 }
@@ -688,19 +725,25 @@ model InspectionPlanItem {
 }
 
 model QualityCheck {
-  id          String   @id @default(uuid())
-  runId       String   @map("run_id")
-  inspectorId String   @map("inspector_id")
-  checkType   String   @map("check_type") @db.VarChar(30) // FIRST_PIECE, HOURLY_PATROL, CONTAINMENT
-  disposition String   @default("PENDING") @db.VarChar(30) // PENDING, RELEASED, QUARANTINE, REWORK, SCRAP
-  notes       String?  @db.NVarChar(500)
-  checkedAt   DateTime @default(now()) @map("checked_at")
+  id                   String   @id @default(uuid())
+  runId                String?  @map("run_id")
+  orderOperationStepId String?  @map("order_operation_step_id")
+  serializedUnitId     String?  @map("serialized_unit_id")
+  inspectorId          String   @map("inspector_id")
+  checkType            String   @map("check_type") @db.VarChar(30) // FIRST_PIECE, HOURLY_PATROL, CONTAINMENT, HYDRAULIC_TEST, PDI_INSPECTION
+  disposition          String   @default("PENDING") @db.VarChar(30) // PENDING, RELEASED, QUARANTINE, REWORK, SCRAP
+  notes                String?  @db.NVarChar(500)
+  checkedAt            DateTime @default(now()) @map("checked_at")
 
-  run       ProductionRun        @relation(fields: [runId], references: [id], onUpdate: NoAction, onDelete: Cascade)
-  inspector User                 @relation(fields: [inspectorId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  samples   QualityCheckSample[]
+  run                ProductionRun?      @relation(fields: [runId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+  orderOperationStep OrderOperationStep? @relation(fields: [orderOperationStepId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  serializedUnit     SerializedUnit?     @relation(fields: [serializedUnitId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  inspector          User                @relation(fields: [inspectorId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  samples            QualityCheckSample[]
 
   @@index([runId], name: "idx_qc_run")
+  @@index([orderOperationStepId], name: "idx_qc_step")
+  @@index([serializedUnitId], name: "idx_qc_unit")
   @@index([disposition], name: "idx_qc_disposition")
   @@map("quality_checks")
 }
@@ -741,6 +784,7 @@ model MaintenanceWorkOrder {
   id               String    @id @default(uuid())
   orderNumber      String    @unique @map("order_number") @db.VarChar(50)
   moldId           String?   @map("mold_id")
+  toolingId        String?   @map("tooling_id")
   machineId        String?   @map("machine_id")
   workType         String    @map("work_type") @db.VarChar(30) // PREVENTIVE_SHOT, CORRECTIVE_BREAKDOWN, CHANGEOVER
   status           String    @default("OPEN") @db.VarChar(30) // OPEN, IN_PROGRESS, COMPLETED, CANCELLED
@@ -751,10 +795,12 @@ model MaintenanceWorkOrder {
   completedAt      DateTime? @map("completed_at")
 
   mold         Mold?    @relation(fields: [moldId], references: [id], onUpdate: NoAction, onDelete: SetNull)
+  tooling      Tooling? @relation(fields: [toolingId], references: [id], onUpdate: NoAction, onDelete: SetNull)
   machine      Machine? @relation(fields: [machineId], references: [id], onUpdate: NoAction, onDelete: SetNull)
   assignedTech User?    @relation(fields: [assignedTechId], references: [id], onUpdate: NoAction, onDelete: NoAction)
 
   @@index([moldId], name: "idx_mwo_mold")
+  @@index([toolingId], name: "idx_mwo_tooling")
   @@index([machineId], name: "idx_mwo_machine")
   @@index([status], name: "idx_mwo_status")
   @@map("maintenance_work_orders")
@@ -782,26 +828,100 @@ model PackagingUnit {
 }
 
 // -----------------------------------------------------------------------------
-// Multi-Stage Hybrid Operation Routings
+// Multi-Stage Hybrid Operation Routings & Hydraxle Fabrication Tracking
 // -----------------------------------------------------------------------------
 
 model OrderOperationStep {
-  id                String    @id @default(uuid())
-  productionOrderId String    @map("production_order_id")
-  sequence          Int
-  operationName     String    @map("operation_name") @db.VarChar(50) // MOLDING, SECONDARY_FINISHING, PACKAGING
-  stationType       String    @map("station_type") @db.VarChar(50) // INJECTION_MACHINE, MANUAL_WORKBENCH, PACKAGING_STATION
-  status            String    @default("PENDING") @db.VarChar(30) // PENDING, IN_PROGRESS, COMPLETED, SKIPPED
-  quantityIn        Int       @default(0) @map("quantity_in")
-  quantityPassed    Int       @default(0) @map("quantity_passed")
-  quantityScrapped  Int       @default(0) @map("quantity_scrapped")
-  startedAt         DateTime? @map("started_at")
-  completedAt       DateTime? @map("completed_at")
+  id                   String    @id @default(uuid())
+  productionOrderId    String    @map("production_order_id")
+  sequence             Int
+  operationCode        String    @default("") @map("operation_code") @db.VarChar(50) // OP-SHEAR, OP-BEND, OP-HONE, OP-WELD, OP-PAINT, OP-ASSY, OP-TEST, OP-PDI
+  operationName        String    @map("operation_name") @db.VarChar(100)
+  stationType          String    @map("station_type") @db.VarChar(50) // SHEARING_CNC, PRESS_BRAKE_BENDING, VERTICAL_HONING, WELDING_BAY, CNC_PAINTING, ASSEMBLY_BAY, HYDRAULIC_TEST_BENCH, PDI_STATION
+  status               String    @default("PENDING") @db.VarChar(30) // PENDING, IN_PROGRESS, COMPLETED, BLOCKED_QC, SKIPPED
+  standardCycleTimeSec Int?      @map("standard_cycle_time_sec")
+  requiresInspection   Boolean   @default(false) @map("requires_inspection")
+  parametersPayload    String?   @map("parameters_payload") @db.NVarChar(Max)
+  assignedMachineId    String?   @map("assigned_machine_id")
+  quantityIn           Int       @default(0) @map("quantity_in")
+  quantityPassed       Int       @default(0) @map("quantity_passed")
+  quantityScrapped     Int       @default(0) @map("quantity_scrapped")
+  startedAt            DateTime? @map("started_at")
+  completedAt          DateTime? @map("completed_at")
 
   productionOrder ProductionOrder @relation(fields: [productionOrderId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+  qualityChecks   QualityCheck[]
 
   @@index([productionOrderId], name: "idx_oos_order")
   @@map("order_operation_steps")
+}
+
+model OrderRequiredMaterial {
+  id                String   @id @default(uuid())
+  productionOrderId String   @map("production_order_id")
+  stepSequence      Int      @map("step_sequence")
+  materialId        String   @map("material_id")
+  requiredQuantity  Decimal  @map("required_quantity") @db.Decimal(12, 3)
+  consumedQuantity  Decimal  @default(0.0) @map("consumed_quantity") @db.Decimal(12, 3)
+  uom               String   @db.VarChar(20)
+
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+  material          Material        @relation(fields: [materialId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+
+  @@map("order_required_materials")
+}
+
+model SerializedUnit {
+  id                String    @id @default(uuid())
+  productionOrderId String    @map("production_order_id")
+  serialNumber      String    @unique @map("serial_number") @db.VarChar(100)
+  chassisNumber     String?   @map("chassis_number") @db.VarChar(100)
+  currentStepSeq    Int       @default(10) @map("current_step_seq")
+  status            String    @default("IN_FABRICATION") @db.VarChar(30) // IN_FABRICATION, WELDED, PAINTED, ASSEMBLED, TEST_PASSED, PDI_APPROVED, DISPATCHED
+  createdAt         DateTime  @default(now()) @map("created_at")
+  completedAt       DateTime? @map("completed_at")
+
+  productionOrder   ProductionOrder          @relation(fields: [productionOrderId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+  components        UnitGenealogyComponent[]
+  hydraulicTests    HydraulicTestRecord[]
+  qualityChecks     QualityCheck[]
+
+  @@index([productionOrderId], name: "idx_unit_order")
+  @@map("serialized_units")
+}
+
+model UnitGenealogyComponent {
+  id            String   @id @default(uuid())
+  unitId        String   @map("unit_id")
+  componentType String   @map("component_type") @db.VarChar(50) // STEEL_PLATE_HEAT, CYLINDER_TUBE, PISTON_ROD, CONTROL_VALVE, HYD_PUMP
+  lotOrSerialNo String   @map("lot_or_serial_no") @db.VarChar(100)
+  installedBy   String?  @map("installed_by") @db.VarChar(100)
+  installedAt   DateTime @default(now()) @map("installed_at")
+
+  unit          SerializedUnit @relation(fields: [unitId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+
+  @@index([unitId], name: "idx_genealogy_unit")
+  @@map("unit_genealogy_components")
+}
+
+model HydraulicTestRecord {
+  id                  String   @id @default(uuid())
+  unitId              String   @map("unit_id")
+  machineId           String   @map("machine_id")
+  inspectorId         String   @map("inspector_id")
+  testPressureBar     Decimal  @map("test_pressure_bar") @db.Decimal(8, 2)
+  holdingTimeSeconds  Int      @map("holding_time_seconds")
+  pressureDropBar     Decimal  @map("pressure_drop_bar") @db.Decimal(8, 2)
+  reliefValveCrackBar Decimal? @map("relief_valve_crack_bar") @db.Decimal(8, 2)
+  resultStatus        String   @map("result_status") @db.VarChar(20) // PASSED, FAILED
+  notes               String?  @db.VarChar(500)
+  testedAt            DateTime @default(now()) @map("tested_at")
+
+  unit                SerializedUnit @relation(fields: [unitId], references: [id], onUpdate: NoAction, onDelete: Cascade)
+  machine             Machine        @relation(fields: [machineId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+
+  @@index([unitId], name: "idx_htr_unit")
+  @@map("hydraulic_test_records")
 }
 
 model MoldChangeover {

@@ -18,6 +18,7 @@ export interface VirtualMachineConfig {
   isFaultCandidate?: boolean;
   activeFaultCode?: string;
   activeFaultDescription?: string;
+  stationType?: string;
 }
 
 export type InjectionPhase =
@@ -36,6 +37,7 @@ export class VirtualMachineNode {
   public readonly initialStatus: NormalizedStatusEnum;
   public readonly isSlowCycleCandidate: boolean;
   public readonly isFaultCandidate: boolean;
+  public readonly stationType?: string;
 
   // Operational state
   public normalizedStatus: NormalizedStatusEnum;
@@ -50,6 +52,11 @@ export class VirtualMachineNode {
     cycleTimeSeconds?: number;
     injectionPressureBar?: number;
     peakInjectionPressureBar?: number;
+    testPressureBar?: number;
+    pressureDropBar?: number;
+    cutStrokes?: number;
+    bendCycles?: number;
+    honingStrokes?: number;
     barrelTemperatures?: {
       zone1?: number;
       zone2?: number;
@@ -81,6 +88,7 @@ export class VirtualMachineNode {
     this.rng = this.initMulberry32(this.seed);
     this.isSlowCycleCandidate = !!config.isSlowCycleCandidate;
     this.isFaultCandidate = !!config.isFaultCandidate;
+    this.stationType = config.stationType;
 
     if (this.normalizedStatus === NormalizedStatusEnum.FAULT) {
       this.isFaultActive = false;
@@ -210,20 +218,61 @@ export class VirtualMachineNode {
           },
         };
 
-        const cycleEvent = this.createNormalizedEvent({
-          eventType: EventTypeEnum.CYCLE_COMPLETED,
-          rawStatus: 'INJECTION_CYCLE_DONE',
-          sourceTimestamp: now.toISOString(),
-          metrics: {
-            cycleCounter: this.cycleCounter,
+        let cycleMetrics: any = {
+          cycleCounter: this.cycleCounter,
+          cycleTimeSeconds: actualCycleTime,
+        };
+
+        if (this.stationType === 'HYDRAULIC_TEST_BENCH') {
+          const testPressure = Math.round(this.randomRange(210.0, 212.0) * 10) / 10;
+          const drop = Math.round(this.randomRange(0.2, 0.5) * 10) / 10;
+          cycleMetrics.testPressureBar = testPressure;
+          cycleMetrics.pressureDropBar = drop;
+          this.latestMetrics = {
+            ...this.latestMetrics,
             cycleTimeSeconds: actualCycleTime,
+            testPressureBar: testPressure,
+            pressureDropBar: drop,
+          };
+        } else if (this.stationType === 'PRESS_BRAKE_BENDING') {
+          cycleMetrics.bendCycles = this.cycleCounter;
+          cycleMetrics.clampingForceKn = Math.round(this.tonnage * 9.81);
+          this.latestMetrics = {
+            ...this.latestMetrics,
+            cycleTimeSeconds: actualCycleTime,
+            bendCycles: this.cycleCounter,
+          };
+        } else if (this.stationType === 'SHEARING_CNC') {
+          cycleMetrics.cutStrokes = this.cycleCounter;
+          this.latestMetrics = {
+            ...this.latestMetrics,
+            cycleTimeSeconds: actualCycleTime,
+            cutStrokes: this.cycleCounter,
+          };
+        } else if (this.stationType === 'VERTICAL_HONING') {
+          cycleMetrics.honingStrokes = this.cycleCounter;
+          this.latestMetrics = {
+            ...this.latestMetrics,
+            cycleTimeSeconds: actualCycleTime,
+            honingStrokes: this.cycleCounter,
+          };
+        } else {
+          cycleMetrics = {
+            ...cycleMetrics,
             injectionTimeSeconds: Math.round(actualCycleTime * 0.15 * 10) / 10,
             coolingTimeSeconds: Math.round(actualCycleTime * 0.45 * 10) / 10,
             cushionPositionMm: Math.round(this.randomRange(10.5, 13.5) * 10) / 10,
             peakInjectionPressureBar: peakPressure,
             clampingForceKn: Math.round(this.tonnage * 9.81),
             barrelTemperatures: barrelTemps,
-          },
+          };
+        }
+
+        const cycleEvent = this.createNormalizedEvent({
+          eventType: EventTypeEnum.CYCLE_COMPLETED,
+          rawStatus: this.stationType ? `${this.stationType}_DONE` : 'INJECTION_CYCLE_DONE',
+          sourceTimestamp: now.toISOString(),
+          metrics: cycleMetrics,
         });
 
         events.push(cycleEvent);

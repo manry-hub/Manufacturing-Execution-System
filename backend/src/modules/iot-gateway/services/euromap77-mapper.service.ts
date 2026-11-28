@@ -79,6 +79,27 @@ export class Euromap77MapperService {
       metrics.barrelTemperatures = payload.barrelTemperatures.map(Number);
     }
 
+    // Discrete fabrication & hydraulic test bench metrics mapping
+    const rawPayload = payload as any;
+    if (typeof rawPayload.testPressureBar === 'number') {
+      metrics.testPressureBar = rawPayload.testPressureBar;
+    }
+    if (typeof rawPayload.pressureDropBar === 'number') {
+      metrics.pressureDropBar = rawPayload.pressureDropBar;
+    }
+    if (typeof rawPayload.cutStrokes === 'number') {
+      metrics.cutStrokes = rawPayload.cutStrokes;
+    }
+    if (typeof rawPayload.bendCycles === 'number') {
+      metrics.bendCycles = rawPayload.bendCycles;
+    }
+    if (typeof rawPayload.honingStrokes === 'number') {
+      metrics.honingStrokes = rawPayload.honingStrokes;
+    }
+    if (typeof rawPayload.paintThicknessMicrons === 'number') {
+      metrics.paintThicknessMicrons = rawPayload.paintThicknessMicrons;
+    }
+
     // Extract active fault if present
     let fault: EventFaultDto | null = null;
     if (payload.activeFault && payload.activeFault.faultCode) {
@@ -126,6 +147,11 @@ export class Euromap77MapperService {
   extractMachineCodeFromTopic(topic?: string): string | null {
     if (!topic) return null;
     const parts = topic.split('/');
+    // e.g. factory/hydraxle/line/1/machine/TB-350BAR-01/events -> TB-350BAR-01
+    const machineIdx = parts.indexOf('machine');
+    if (machineIdx !== -1 && parts[machineIdx + 1]) {
+      return parts[machineIdx + 1];
+    }
     // e.g. factory/plant-1/IMM-01/euromap77 -> parts[2] = 'IMM-01'
     if (parts.length >= 3 && parts[0] === 'factory') {
       return parts[2];

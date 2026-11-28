@@ -22,7 +22,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
 }) => {
   const [orderNumber, setOrderNumber] = useState<string>('');
   const [productId, setProductId] = useState<string>('');
-  const [targetQuantity, setTargetQuantity] = useState<number>(2000);
+  const [targetQuantity, setTargetQuantity] = useState<number>(10);
   const [plannedStartTime, setPlannedStartTime] = useState<string>('');
   const [products, setProducts] = useState<Product[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -124,11 +124,11 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
           <input
             id="order-qty"
             type="number"
-            min={100}
+            min={1}
             max={100000}
-            step={100}
+            step={1}
             value={targetQuantity}
-            onChange={(e) => setTargetQuantity(Math.max(1, parseInt(e.target.value, 10) || 100))}
+            onChange={(e) => setTargetQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))}
             className="w-full bg-[#FFFFFF] border border-[#8C8F97] hover:bg-[#F8F8F8] rounded-md p-2.5 text-sm font-mono text-[#292A2E] focus:border-[#4688EC] focus:ring-2 focus:ring-[#4688EC]/30 outline-none"
           />
         </div>

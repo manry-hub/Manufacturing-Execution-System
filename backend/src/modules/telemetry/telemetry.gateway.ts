@@ -163,7 +163,8 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
     event:
       | 'quality:check_recorded'
       | 'quality:first_piece_status_changed'
-      | 'machine:interlock_state',
+      | 'machine:interlock_state'
+      | 'quality:hydraulic_test_completed',
     payload: any,
   ) {
     if (!this.server) return;

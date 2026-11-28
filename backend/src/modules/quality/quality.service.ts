@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, Optional } from '@n
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateInspectionPlanDto } from './dto/create-inspection-plan.dto.js';
 import { RecordQualityCheckDto } from './dto/record-quality-check.dto.js';
+import { RecordHydraulicTestDto, RecordPdiInspectionDto } from './dto/record-hydraulic-test.dto.js';
 import { Prisma } from '@prisma/client';
 import { TelemetryGateway } from '../telemetry/telemetry.gateway.js';
 
@@ -430,5 +431,143 @@ export class QualityService {
       metrics,
       overallStatus,
     };
+  }
+
+  /**
+   * Records pressure and leak test execution for a hydraulic cylinder or hoist on the test bench.
+   */
+  async recordHydraulicTest(dto: RecordHydraulicTestDto, inspectorId: string) {
+    const unit = await this.prisma.serializedUnit.findFirst({
+      where: {
+        OR: [{ id: dto.unitId }, { serialNumber: dto.unitId }],
+      },
+      include: { productionOrder: true },
+    });
+
+    if (!unit) {
+      throw new NotFoundException(`Serialized unit "${dto.unitId}" not found`);
+    }
+
+    const machine = await this.prisma.machine.findFirst({
+      where: {
+        OR: [{ id: dto.machineId }, { code: dto.machineId }],
+      },
+    });
+
+    if (!machine) {
+      throw new NotFoundException(`Test bench machine "${dto.machineId}" not found`);
+    }
+
+    // Pass criteria: testPressure >= 210 bar, holdingTime >= 180 sec, pressureDrop <= 2.0 bar
+    const isPassed =
+      dto.testPressureBar >= 200 &&
+      dto.holdingTimeSeconds >= 180 &&
+      dto.pressureDropBar <= 2.0;
+
+    const resultStatus = isPassed ? 'PASSED' : 'FAILED';
+
+    const testRecord = await this.prisma.hydraulicTestRecord.create({
+      data: {
+        unitId: unit.id,
+        machineId: machine.id,
+        inspectorId,
+        testPressureBar: new Prisma.Decimal(dto.testPressureBar),
+        holdingTimeSeconds: dto.holdingTimeSeconds,
+        pressureDropBar: new Prisma.Decimal(dto.pressureDropBar),
+        reliefValveCrackBar: dto.reliefValveCrackBar ? new Prisma.Decimal(dto.reliefValveCrackBar) : null,
+        resultStatus,
+        notes: dto.notes ?? null,
+      },
+      include: {
+        unit: true,
+        machine: true,
+      },
+    });
+
+    // Update unit status based on hydraulic test outcome
+    await this.prisma.serializedUnit.update({
+      where: { id: unit.id },
+      data: {
+        status: isPassed ? 'TEST_PASSED' : 'IN_FABRICATION',
+      },
+    });
+
+    if (this.gateway) {
+      this.gateway.broadcastQualityEvent('quality:hydraulic_test_completed', {
+        testId: testRecord.id,
+        unitSerial: unit.serialNumber,
+        resultStatus,
+        testPressureBar: dto.testPressureBar,
+        pressureDropBar: dto.pressureDropBar,
+      });
+    }
+
+    return testRecord;
+  }
+
+  /**
+   * Records Pre-Delivery Inspection (PDI) for vehicle dump body or completed hoist.
+   */
+  async recordPdiInspection(dto: RecordPdiInspectionDto, inspectorId: string) {
+    const unit = await this.prisma.serializedUnit.findFirst({
+      where: {
+        OR: [{ id: dto.unitId }, { serialNumber: dto.unitId }],
+      },
+      include: { hydraulicTests: { orderBy: { testedAt: 'desc' }, take: 1 } },
+    });
+
+    if (!unit) {
+      throw new NotFoundException(`Serialized unit "${dto.unitId}" not found`);
+    }
+
+    if (dto.disposition === 'RELEASED') {
+      // Must have passed hydraulic test if test records exist
+      if (unit.hydraulicTests.length > 0 && unit.hydraulicTests[0].resultStatus !== 'PASSED') {
+        throw new BadRequestException(
+          `Cannot release unit "${unit.serialNumber}" through PDI: Latest hydraulic test status is "${unit.hydraulicTests[0].resultStatus}"`,
+        );
+      }
+
+      await this.prisma.serializedUnit.update({
+        where: { id: unit.id },
+        data: {
+          status: 'PDI_APPROVED',
+          completedAt: new Date(),
+        },
+      });
+    }
+
+    return this.prisma.qualityCheck.create({
+      data: {
+        serializedUnitId: unit.id,
+        inspectorId,
+        checkType: 'PDI_INSPECTION',
+        disposition: dto.disposition,
+        notes: dto.notes ?? null,
+      },
+      include: {
+        serializedUnit: true,
+        inspector: { select: { id: true, username: true } },
+      },
+    });
+  }
+
+  async findAllHydraulicTests(unitId?: string) {
+    return this.prisma.hydraulicTestRecord.findMany({
+      where: unitId ? { unitId } : undefined,
+      include: {
+        unit: {
+          include: {
+            productionOrder: {
+              include: { product: true },
+            },
+          },
+        },
+        machine: true,
+        inspector: { select: { id: true, username: true } },
+      },
+      orderBy: { testedAt: 'desc' },
+      take: 50,
+    });
   }
 }

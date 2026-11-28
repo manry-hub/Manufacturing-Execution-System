@@ -5,9 +5,13 @@ export class ScheduleOrderDto {
   @IsNotEmpty()
   machineId: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  moldId: string;
+  moldId?: string;
+
+  @IsOptional()
+  @IsString()
+  toolingId?: string;
 
   @IsDateString()
   plannedStartTime: string;
