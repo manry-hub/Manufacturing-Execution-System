@@ -1,75 +1,109 @@
-# Orca Multi-Session Workflow
+# Orca Isolated Testing & Quality Architecture
 
-Use this workflow only when the user explicitly requests multi-agent orchestration, role separation, or parallel work in Orca. It is optional for small tasks and single-session work.
+Orca orchestration is strictly and exclusively reserved for **testing, adversarial verification, and quality assurance**. Primary implementation sessions focus on planning, design, and code authoring; Orca worker sessions provide independent cognitive distance and environment isolation where they deliver genuine verification value.
 
 ## Principles
 
-- The workflow is **provider-agnostic**. Use one agent provider with separate sessions; do not tie the workflow to a particular provider or model.
-- Split parallel work by **branch and file ownership**, not merely by role labels.
-- Each branch has exactly one writing session. Other sessions may read that branch but must not write to it.
-- Do not start parallel sessions until every branch has a distinct physical worktree verified by `git worktree list`.
-- If Orca shows multiple workspaces with the same checkout path, they are not isolated. Do not run parallel writers; repair the registry or worktree setup first.
+1. **Testing-Only Scope**
+   - Use Orca multi-session orchestration solely for testing and quality verification (black-box test authoring, adversarial edge-case verification, stateful/destructive E2E suites, and independent diff audits).
+   - Do not use Orca orchestration for parallel feature authoring, splitting code writes across multiple implementation agents, or multi-branch code generation.
+
+2. **Value-Driven Isolation vs. Fast Feedback**
+   - **Do not dispatch trivially**: Spawning an Orca worker merely to run a single, fast, pre-existing test command (e.g., `npm test`, `vendor/bin/pest`) adds latency and token overhead without cognitive benefit.
+   - Run pre-existing deterministic unit tests and static checks directly in the primary session for fast feedback loops.
+   - Dispatch to an isolated Orca worker session when true cognitive separation (independent tester perspective) or physical isolation (database state, browser processes, destructive filesystem ops) is required.
+
+3. **Strict Test Integrity Invariant (Anti-Tampering)**
+   - The primary implementation session must **never modify, weaken, or delete existing test assertions** to make failing code pass.
+   - If existing tests fail during development, the agent must fix the production code, never the test.
+   - Always verify via `git diff --stat -- tests/` (or matching test directory) before completing an implementation. Modifying existing tests requires explicit user authorization.
+
+4. **Tester Role Specialization**
+   - The isolated Orca testing session applies the `.agent-knowledge/static/agents/tester.md` profile.
+   - The tester session operates independently and adversarially: it formulates test cases from specifications and requirements rather than rationalizing the developer's implementation choices.
+
+---
+
+## Two-Tier Testing Architecture
+
+```mermaid
+flowchart TD
+    subgraph Primary_Session ["Tier 1: Primary Implementation Session"]
+        CODE["Author Code Changes"] --> LINT["Static Checks & Linters"]
+        LINT --> FAST_TEST["Run Existing Unit/Regression Tests"]
+        FAST_TEST --> INTEGRITY["Verify Test Integrity: git diff -- tests/"]
+        INTEGRITY --> GATE{"Requires Independent QA,\nAdversarial Fuzzing, or Stateful E2E?"}
+    end
+
+    subgraph Orca_Session ["Tier 2: Isolated Orca Session (tester.md)"]
+        GATE -->|Yes| DISPATCH["Dispatch to Orca Worker"]
+        DISPATCH --> BLACKBOX["Black-Box Test Authoring (from Spec)"]
+        DISPATCH --> ADVERSARIAL["Adversarial Bug Hunting & Boundary Fuzzing"]
+        DISPATCH --> E2E["Browser E2E / Destructive DB Testing"]
+        DISPATCH --> AUDIT["Independent Test & Quality Audit"]
+        BLACKBOX & ADVERSARIAL & E2E & AUDIT --> REPORT["Report Findings to Primary Session"]
+    end
+
+    GATE -->|No: Existing tests pass, no new public contract| DONE["Complete"]
+    REPORT --> FIX["Primary Session Fixes Issues"]
+    FIX --> FAST_TEST
+```
+
+### Tier 1: In-Session Regression & Fast Feedback
+- **What runs here:** Existing unit tests, integration test suites, linters, type checks, and build scripts that execute deterministically without dirtying the environment.
+- **Rules:**
+  - Execute directly in the primary session using standard project scripts (`npm test`, `pytest`, `cargo test`, `composer test`).
+  - Keep test files untouched unless the user explicitly requested test updates.
+
+### Tier 2: Isolated Orca Sessions (`tester.md`)
+Dispatch to an isolated Orca worker session under the following conditions:
+1. **Black-Box Spec-Driven Testing**: A dedicated tester agent writes test cases based on the requirement specification or `DESIGN.md` before or independently of the implementation, ensuring zero confirmation bias.
+2. **Adversarial & Boundary Bug Hunting**: Testing for insidious edge cases: null/empty inputs, off-by-one, race conditions, concurrency/deadlocks, permission bypasses, and injection payloads.
+3. **Heavy / Stateful / Destructive E2E Testing**: Running browser automation suites (Playwright, Cypress, Laravel Dusk) or tests that mutate persistent databases, spawn background daemons, or create volatile filesystem caches (`workspace: "share"` or `"branch"`).
+4. **Independent Quality & Diff Audit**: Reviewing the primary agent's changes and test coverage to confirm invariants and ensure no regressions or weakened assertions exist.
+
+---
 
 ## Workflow
 
-1. **Planning session**
-   - Analyze the repository and requirements without changing code, configuration, or project documentation.
-   - Define scope, cross-scope contracts, file ownership, dependencies, acceptance criteria, and the integration strategy.
-   - Send the plan to the user. Do not open implementation sessions before explicit approval.
-2. **User decision gate**
-   - The user approves, revises, or rejects the plan.
-   - Explicit approval is the sole authorization to start implementation.
-3. **Branch and worktree preparation**
-   - Ensure a clean baseline on `develop` or the approved Gitflow source branch (`main` only for a production hotfix).
-   - Create one feature branch for each independent scope, for example `feature/<scope>-frontend` and `feature/<scope>-backend`.
-   - Create one genuinely separate Orca worktree for each branch, then verify every session's branch and physical path before sending an implementation prompt.
-   - Designate one integration session for `develop`. It must not merge changes until all dependent branches are complete.
-4. **Parallel implementation**
-   - Each session modifies only its owned files and runs checks relevant to its scope.
-   - The approved contract is the shared source of truth. If the contract, scope, or a dependency must change, the session stops and asks the planner to obtain a user decision.
-   - Each implementation session reports its commit, changed files, verification results, and blockers from its own branch.
-5. **Integration**
-   - The integration session merges feature scope branches into `develop`, resolves conflicts only according to the approved contract, and runs combined verification.
-   - Do not merge into `main` outside the Gitflow release or hotfix review/PR flow.
-   - Report the integration commit, checks, deviations, and blockers to the user. There is no automatic review-agent stage unless the user requests one.
+1. **Primary Session: Implement and Run Fast Checks**
+   - The primary session completes an atomic code change.
+   - Runs existing unit tests and linters directly for immediate feedback.
+   - Checks `git diff --stat -- tests/` to verify test integrity.
 
-## Orca Practices
+2. **Dispatch to Isolated Orca Testing Session (When Applicable)**
+   - When new features, critical APIs, security paths, or browser E2E flows are involved, dispatch to Orca.
+   - Run Orca commands with host permissions (unsandboxed / `BypassSandbox: true`) because Orca Desktop's runtime socket and state reside in `~/.config/orca`.
+   - Prompt the testing session with the target specification and instruct it to apply `.agent-knowledge/static/agents/tester.md`.
+   - If tests mutate databases or launch browser processes, run in a dedicated worktree (`workspace: "share"` or `"branch"`).
 
-- Create branches before implementation sessions begin, then associate each Orca session with that branch's worktree.
-- Read a terminal's status before sending it a follow-up prompt.
-- Use structured Orca coordination only when the user requests supervision, structured status, a dependency DAG, or ask/reply flows. Use worktree and terminal commands for ordinary handoffs.
-- If a worktree cannot be created as a separate checkout, do not simulate parallel work in one folder. Work sequentially or repair isolation first.
+3. **Isolated Test Execution**
+   - The Orca testing session:
+     - Formulates boundary tests, fuzzing, or E2E journeys.
+     - Executes test suites in its isolated environment.
+     - Verifies determinism (no arbitrary sleep timeouts, independent state).
+
+4. **Report Back to Primary Session**
+   - The testing session delivers a structured report:
+     - Pass / Fail status and exact counts.
+     - Failure traces, assertion errors, and observed edge-case bugs.
+     - Identified coverage gaps or unverified areas.
+   - If defects are found, the primary session fixes the code in the primary workspace and re-verifies.
+
+---
 
 ## Request Patterns
 
-Use these patterns when the user explicitly requests Orca coordination. A handoff must include the goal, the current state, the relevant files or worktree, the expected result, and the next action. Read the target terminal's status before sending it.
+Use these patterns to dispatch high-value testing to an isolated Orca session:
 
-### Hand off an active task
+### 1. Black-Box Test Authoring from Specification
+> Use /orchestration to dispatch a separate testing session applying `.agent-knowledge/static/agents/tester.md`. Read `<spec-or-design-doc>` without inspecting the developer's implementation files. Author comprehensive test cases covering happy path, validation rejections, and unauthorized states for `<feature>`.
 
-Move ownership to an idle agent with enough context to continue:
+### 2. Adversarial Edge-Case and Boundary Fuzzing
+> Use /orchestration to have a separate Orca testing session apply `tester.md` on `<changed-components>`. Formulate boundary tests (null bytes, off-by-one, timezone boundaries, large payloads, concurrency race conditions) and report any defect findings back to this session.
 
-> Use /orchestration to hand this billing settings task to the idle Claude agent. Include the goal, current context, and what they should finish next.
+### 3. End-to-End (E2E) Browser or Stateful Testing
+> Use /orchestration to launch an isolated Orca session for E2E tests (`workspace: "share"`). Run `<e2e-spec-file>` against the local build. Ensure browser artifacts and test database mutations remain isolated in the test workspace, and report failing journeys with trace logs and screenshots.
 
-### Hand off to another worktree
-
-Move work to an agent already working from a different branch. Include the target worktree as well as the handoff context:
-
-> Use /orchestration to hand this settings cleanup to the agent in the settings-polish worktree. Send the goal, relevant files, and expected result.
-
-### Run a phased workflow
-
-Use sequential child agents only where each phase depends on the previous one. Start the next phase after the preceding agent reports completion and its output is available:
-
-> Use /orchestration to run this auth refactor in phases: plan, backend, UI, then tests. Start each child agent after the previous phase is done.
-
-### Run independent work in parallel
-
-Split only non-overlapping scopes. Give every implementation agent a separate branch, worktree, and explicit file ownership before work starts:
-
-> Use /orchestration to split this auth refactor across parallel child agents: API contract, backend call sites, UI flow, and test gaps.
-
-### Split a large change into smaller PRs
-
-Create one child worktree and reviewable branch per independently shippable scope. Preserve the approved contract and use the integration workflow for dependencies:
-
-> Use /orchestration to split this onboarding update into smaller PRs, each in its own child worktree: setup state, settings UI, copy, and tests.
+### 4. Independent Test Integrity and Quality Audit
+> Use /orchestration to have a separate testing session audit the git diff of `<branch-or-commit>`. Verify that existing test baselines were not modified or bypassed, and confirm that test coverage adequately exercises all newly added branches and error handlers.
