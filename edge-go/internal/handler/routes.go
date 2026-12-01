@@ -10,7 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"mes/edge-go/internal/analytics"
 	"mes/edge-go/internal/andon"
+	"mes/edge-go/internal/audit"
+	"mes/edge-go/internal/auth"
+	"mes/edge-go/internal/iam"
 	"mes/edge-go/internal/iot"
+	"mes/edge-go/internal/masterdata"
 	"mes/edge-go/internal/middleware"
 	"mes/edge-go/internal/model"
 	"mes/edge-go/internal/oee"
@@ -35,6 +39,10 @@ type Dependencies struct {
 	Fmea           *analytics.FmeaService
 	WSHub          *ws.Hub
 	Andon          *andon.Service
+	Auth           *auth.Service
+	IAM            *iam.Service
+	Audit          *audit.Service
+	MasterData     *masterdata.Service
 }
 
 // RegisterRoutes mounts all API v1 endpoints with exact NestJS path parity.
@@ -579,6 +587,426 @@ func RegisterRoutes(r *gin.Engine, deps Dependencies) {
 			res, err := deps.Andon.GetMttrAnalytics(c.Request.Context())
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+	}
+
+	// Auth & Users routes (Phase 5)
+	if deps.Auth != nil {
+		authGroup := v1.Group("/auth")
+		authGroup.POST("/login", func(c *gin.Context) {
+			var body struct {
+				Username string `json:"username" binding:"required"`
+				Password string `json:"password" binding:"required"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			res, err := deps.Auth.Login(c.Request.Context(), body.Username, body.Password, c.ClientIP(), c.Request.UserAgent())
+			if err != nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"message": err.Error()})
+				return
+			}
+			c.SetCookie("refreshToken", res.RefreshToken, 7*24*3600, "/api/v1/auth", "", false, true)
+			c.JSON(http.StatusOK, res)
+		})
+		authGroup.POST("/refresh", func(c *gin.Context) {
+			var body struct {
+				RefreshToken string `json:"refreshToken"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			tok := body.RefreshToken
+			if tok == "" {
+				tok, _ = c.Cookie("refreshToken")
+			}
+			res, err := deps.Auth.Refresh(c.Request.Context(), tok, c.ClientIP(), c.Request.UserAgent())
+			if err != nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"message": err.Error()})
+				return
+			}
+			c.SetCookie("refreshToken", res.RefreshToken, 7*24*3600, "/api/v1/auth", "", false, true)
+			c.JSON(http.StatusOK, res)
+		})
+		authGroup.POST("/logout", func(c *gin.Context) {
+			var body struct {
+				RefreshToken string `json:"refreshToken"`
+			}
+			_ = c.ShouldBindJSON(&body)
+			tok := body.RefreshToken
+			if tok == "" {
+				tok, _ = c.Cookie("refreshToken")
+			}
+			_ = deps.Auth.Logout(c.Request.Context(), tok)
+			c.SetCookie("refreshToken", "", -1, "/api/v1/auth", "", false, true)
+			c.JSON(http.StatusOK, gin.H{"status": "LOGGED_OUT"})
+		})
+		authGroup.POST("/token", func(c *gin.Context) {
+			var body struct {
+				ClientID     string `json:"clientId" binding:"required"`
+				ClientSecret string `json:"clientSecret" binding:"required"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			res, err := deps.Auth.AuthenticateServiceAccount(c.Request.Context(), body.ClientID, body.ClientSecret)
+			if err != nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		authGroup.GET("/me", auth, func(c *gin.Context) {
+			uid, _ := c.Get("userId")
+			userID, _ := uid.(string)
+			res, err := deps.Auth.GetProfile(c.Request.Context(), userID)
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+
+		usersGroup := v1.Group("/users", auth)
+		usersGroup.GET("", func(c *gin.Context) {
+			list, err := deps.Auth.ListUsers(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, list)
+		})
+		usersGroup.GET("/:id", func(c *gin.Context) {
+			u, err := deps.Auth.GetUser(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, u)
+		})
+		usersGroup.POST("", func(c *gin.Context) {
+			var body struct {
+				Username string `json:"username" binding:"required"`
+				Email    string `json:"email" binding:"required"`
+				Password string `json:"password" binding:"required"`
+				Name     string `json:"name"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			uid, _ := c.Get("userId")
+			actor, _ := uid.(string)
+			u, err := deps.Auth.CreateUser(c.Request.Context(), body.Username, body.Email, body.Password, body.Name, actor)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, u)
+		})
+		usersGroup.PUT("/:id/reset-password", func(c *gin.Context) {
+			var body struct {
+				NewPassword string `json:"newPassword" binding:"required"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			uid, _ := c.Get("userId")
+			actor, _ := uid.(string)
+			if err := deps.Auth.ResetPassword(c.Request.Context(), c.Param("id"), body.NewPassword, actor); err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"success": true, "message": "Password reset successfully"})
+		})
+		usersGroup.PATCH("/:id/status", func(c *gin.Context) {
+			var body struct {
+				IsActive bool `json:"isActive"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			uid, _ := c.Get("userId")
+			actor, _ := uid.(string)
+			u, err := deps.Auth.ToggleUserStatus(c.Request.Context(), c.Param("id"), body.IsActive, actor)
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, u)
+		})
+	}
+
+	// IAM routes (Phase 5)
+	if deps.IAM != nil {
+		iamGroup := v1.Group("/iam", auth)
+		iamGroup.GET("/permissions", func(c *gin.Context) {
+			res, err := deps.IAM.GetPermissions(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.GET("/roles", func(c *gin.Context) {
+			res, err := deps.IAM.GetRoles(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.GET("/roles/:id", func(c *gin.Context) {
+			res, err := deps.IAM.GetRole(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.GET("/scope-nodes/tree", func(c *gin.Context) {
+			res, err := deps.IAM.GetScopeTree(c.Request.Context(), c.Query("includeInactive") == "true")
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.GET("/scope-nodes/:id", func(c *gin.Context) {
+			res, err := deps.IAM.GetScopeNode(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.GET("/assignments", func(c *gin.Context) {
+			res, err := deps.IAM.GetAssignments(c.Request.Context(), c.Query("userId"), c.Query("scopeNodeId"))
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.POST("/assignments", func(c *gin.Context) {
+			var body struct {
+				UserID      string `json:"userId" binding:"required"`
+				RoleID      string `json:"roleId" binding:"required"`
+				ScopeNodeID string `json:"scopeNodeId" binding:"required"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			uid, _ := c.Get("userId")
+			actor, _ := uid.(string)
+			res, err := deps.IAM.CreateAssignment(c.Request.Context(), body.UserID, body.RoleID, body.ScopeNodeID, actor)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, res)
+		})
+		iamGroup.DELETE("/assignments/:id", func(c *gin.Context) {
+			uid, _ := c.Get("userId")
+			actor, _ := uid.(string)
+			if err := deps.IAM.RevokeAssignment(c.Request.Context(), c.Param("id"), actor); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"revoked": true})
+		})
+		iamGroup.GET("/users/:id/effective-access", func(c *gin.Context) {
+			res, err := deps.IAM.GetEffectiveAccess(c.Request.Context(), c.Param("id"), c.Query("node_id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		iamGroup.POST("/check", func(c *gin.Context) {
+			var body struct {
+				UserID     string `json:"userId" binding:"required"`
+				Permission string `json:"permission" binding:"required"`
+				NodeID     string `json:"nodeId" binding:"required"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			res, err := deps.IAM.Can(c.Request.Context(), body.UserID, body.Permission, body.NodeID)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+	}
+
+	// Audit routes (Phase 5)
+	if deps.Audit != nil {
+		auditGroup := v1.Group("/audit", auth)
+		auditGroup.GET("", func(c *gin.Context) {
+			page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+			limit, _ := strconv.Atoi(c.DefaultQuery("limit", "25"))
+			res, err := deps.Audit.GetPaginatedLogs(c.Request.Context(), audit.Query{
+				Page:       page,
+				Limit:      limit,
+				EntityType: c.Query("entityType"),
+				EntityID:   c.Query("entityId"),
+				Action:     c.Query("action"),
+				Actor:      c.Query("actor"),
+				Status:     c.Query("status"),
+			})
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		auditGroup.GET("/stats", func(c *gin.Context) {
+			res, err := deps.Audit.GetStats(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		auditGroup.GET("/entities", func(c *gin.Context) {
+			res, err := deps.Audit.GetDistinctEntityTypes(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		auditGroup.GET("/actions", func(c *gin.Context) {
+			res, err := deps.Audit.GetDistinctActions(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+	}
+
+	// Master Data routes (Phase 5)
+	if deps.MasterData != nil {
+		mdAuth := v1.Group("", auth)
+		mdAuth.GET("/plants", func(c *gin.Context) {
+			res, err := deps.MasterData.ListPlants(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/plants/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetPlant(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.POST("/plants", func(c *gin.Context) {
+			var body struct {
+				Code     string `json:"code" binding:"required"`
+				Name     string `json:"name" binding:"required"`
+				Timezone string `json:"timezone"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			res, err := deps.MasterData.CreatePlant(c.Request.Context(), body.Code, body.Name, body.Timezone)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, res)
+		})
+		mdAuth.GET("/areas", func(c *gin.Context) {
+			res, err := deps.MasterData.ListAreas(c.Request.Context(), c.Query("plantId"))
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/areas/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetArea(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/machines", func(c *gin.Context) {
+			res, err := deps.MasterData.ListMachines(c.Request.Context(), c.Query("areaId"))
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/machines/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetMachine(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/products", func(c *gin.Context) {
+			res, err := deps.MasterData.ListProducts(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/products/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetProduct(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/molds", func(c *gin.Context) {
+			res, err := deps.MasterData.ListMolds(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/molds/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetMold(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/toolings", func(c *gin.Context) {
+			res, err := deps.MasterData.ListToolings(c.Request.Context(), c.Query("toolingType"))
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		mdAuth.GET("/toolings/:id", func(c *gin.Context) {
+			res, err := deps.MasterData.GetTooling(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				c.JSON(http.StatusNotFound, gin.H{"message": err.Error()})
 				return
 			}
 			c.JSON(http.StatusOK, res)
