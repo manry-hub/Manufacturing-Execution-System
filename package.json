@@ -6,18 +6,19 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"pnpm dev:be\" \"pnpm dev:fe\"",
-    "dev:be": "pnpm --filter backend start:dev",
+    "dev": "concurrently -n go,web -c yellow,green \"pnpm dev:go\" \"pnpm dev:fe\"",
+    "dev:go": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/edge'",
     "dev:fe": "pnpm --filter frontend dev",
-    "build": "pnpm -r build",
-    "build:be": "pnpm --filter backend build",
+    "build": "pnpm build:go && pnpm build:fe",
+    "build:go": "cd backend && go build -o bin/edge ./cmd/edge",
     "build:fe": "pnpm --filter frontend build",
-    "lint": "pnpm -r lint",
-    "test": "pnpm -r test",
-    "mock:edge": "pnpm --filter backend mock:edge",
-    "mock:modbus": "pnpm --filter backend mock:modbus",
-    "format": "prettier --write \"{backend,frontend}/**/*.{ts,tsx,js,json,css,md}\"",
-    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules"
+    "lint": "pnpm --filter frontend lint",
+    "test": "pnpm test:go",
+    "test:go": "cd backend && go test -race -count=1 ./...",
+    "db:migrate": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/migrate'",
+    "db:seed": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/seed'",
+    "format": "prettier --write \"frontend/**/*.{ts,tsx,js,json,css,md}\"",
+    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules backend/bin"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

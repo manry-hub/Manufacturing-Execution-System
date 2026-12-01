@@ -9,11 +9,13 @@ import {
   ArrowRight,
   Clock,
   Play,
+  QrCode,
 } from 'lucide-react';
 import type { ProductionOrder, ProductionRun } from '../../types/production.js';
 import { StatusBadge } from '../common/StatusBadge.js';
 import { RecordScrapModal } from './RecordScrapModal.js';
 import { CreateOrderModal } from './CreateOrderModal.js';
+import { SerializedUnitsModal } from './SerializedUnitsModal.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { api } from '../../services/api.js';
 
@@ -47,6 +49,7 @@ export const ProductionOrdersView: React.FC<ProductionOrdersViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'runs' | 'orders'>('runs');
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [selectedRunForScrap, setSelectedRunForScrap] = useState<ProductionRun | null>(null);
+  const [selectedOrderForUnits, setSelectedOrderForUnits] = useState<ProductionOrder | null>(null);
 
   const canRelease =
     role === 'production_supervisor' ||
@@ -340,16 +343,27 @@ export const ProductionOrdersView: React.FC<ProductionOrdersViewProps> = ({
                       {new Date(ord.plannedStartTime).toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {ord.status === 'DRAFT' && canRelease && (
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => void onReleaseOrder(ord.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1868DB] hover:bg-[#1558BC] text-white transition-colors"
+                          onClick={() => setSelectedOrderForUnits(ord)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#FFFFFF] hover:bg-[#F1F2F4] text-[#1868DB] border border-[#0B120E24] shadow-xs transition-colors"
+                          title="View Serialized Units, Mill Heat Numbers, and Hydraulic Test Certificates"
                         >
-                          <span>Release</span>
-                          <ArrowRight className="h-3 w-3" />
+                          <QrCode className="h-3.5 w-3.5" />
+                          <span>Units</span>
                         </button>
-                      )}
+                        {ord.status === 'DRAFT' && canRelease && (
+                          <button
+                            type="button"
+                            onClick={() => void onReleaseOrder(ord.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1868DB] hover:bg-[#1558BC] text-white transition-colors"
+                          >
+                            <span>Release</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -357,6 +371,14 @@ export const ProductionOrdersView: React.FC<ProductionOrdersViewProps> = ({
             </table>
           </div>
         </div>
+      )}
+
+      {/* Serialized Units & Genealogy Traveler Modal */}
+      {selectedOrderForUnits && (
+        <SerializedUnitsModal
+          order={selectedOrderForUnits}
+          onClose={() => setSelectedOrderForUnits(null)}
+        />
       )}
 
       {/* Scrap Defect Modal */}

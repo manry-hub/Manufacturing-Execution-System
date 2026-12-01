@@ -11,13 +11,25 @@ interface RecordScrapModalProps {
 }
 
 const DEFECT_CODES = [
-  { code: 'FLASH', label: 'Flash / parting line burrs', category: 'Clamping / pressure' },
-  { code: 'SHORT_SHOT', label: 'Short shot / incomplete fill', category: 'Injection / cushion' },
-  { code: 'WARPAGE', label: 'Warpage / shrinkage distortion', category: 'Cooling / mold temp' },
-  { code: 'SINK_MARK', label: 'Sink mark on thick ribs', category: 'Holding pressure' },
-  { code: 'CONTAMINATION', label: 'Black specks / resin contamination', category: 'Material / barrel' },
-  { code: 'BURN_MARK', label: 'Burn mark / trapped air dieseling', category: 'Venting / speed' },
-  { code: 'DIMENSIONAL_OUT_OF_SPEC', label: 'Dimensional out-of-spec', category: 'Quality / tooling' },
+  // Karoseri & Metal Fabrication
+  { code: 'WELD_POROSITY_CRACK', label: 'Weld porosity / crack (AWS D1.1)', category: 'Welding & Subframe' },
+  { code: 'BEND_ANGLE_DEVIATION', label: 'Bending angle deviation (> ±0.5°)', category: 'Press Brake Forming' },
+  { code: 'PLASMA_CUT_ROUGHNESS', label: 'Plasma cut edge roughness / dross', category: 'Plate Shearing & Cutting' },
+  { code: 'SUBFRAME_TWIST_WARP', label: 'Subframe distortion / chassis twist', category: 'Frame Assembly' },
+
+  // Hydraulic Cylinder & Honing
+  { code: 'CYLINDER_SEAL_LEAK', label: 'Gland seal leak on 210 bar proof test', category: 'Hydraulic Test Bench' },
+  { code: 'HONING_BORE_SCRATCH', label: 'Cylinder bore scratch / out-of-round', category: 'Vertical Honing' },
+  { code: 'PISTON_ROD_CHROME_FLAW', label: 'Hard chrome plating flaking / scratch', category: 'Cylinder Assembly' },
+
+  // Painting & Dimensional
+  { code: 'PAINT_DFT_UNDER_SPEC', label: 'Dry film thickness (DFT) < 120 µm / blister', category: 'Painting & Finishing' },
+  { code: 'DIMENSIONAL_OUT_OF_SPEC', label: 'Dimensional deviation from OEM drawing', category: 'General Fabrication' },
+
+  // Legacy Molding
+  { code: 'FLASH', label: 'Flash / parting line burrs', category: 'Legacy Molding' },
+  { code: 'SHORT_SHOT', label: 'Short shot / incomplete fill', category: 'Legacy Molding' },
+  { code: 'WARPAGE', label: 'Warpage / shrinkage distortion', category: 'Legacy Molding' },
 ];
 
 export const RecordScrapModal: React.FC<RecordScrapModalProps> = ({
@@ -26,7 +38,7 @@ export const RecordScrapModal: React.FC<RecordScrapModalProps> = ({
   run,
   onSubmit,
 }) => {
-  const [defectCode, setDefectCode] = useState<string>('FLASH');
+  const [defectCode, setDefectCode] = useState<string>('WELD_POROSITY_CRACK');
   const [quantity, setQuantity] = useState<number>(4);
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);

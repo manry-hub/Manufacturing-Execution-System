@@ -78,3 +78,54 @@ export interface CpkAnalyticsResponse {
   metrics: CpkMetric[];
   overallStatus: 'CAPABLE' | 'MARGINAL' | 'INCAPABLE' | 'INSUFFICIENT_DATA';
 }
+
+export interface HydraulicTestRecordDto {
+  id: string;
+  unitId: string;
+  machineId: string;
+  inspectorId: string;
+  testPressureBar: number;
+  holdingTimeSeconds: number;
+  pressureDropBar: number;
+  reliefValveCrackBar?: number | null;
+  resultStatus: 'PASSED' | 'FAILED';
+  notes?: string | null;
+  testedAt: string;
+  unit?: {
+    id: string;
+    serialNumber: string;
+    status: string;
+    productionOrder?: {
+      orderNumber: string;
+      product?: {
+        partNumber: string;
+        name: string;
+      };
+    };
+  };
+  machine?: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  inspector?: {
+    id: string;
+    username: string;
+  };
+}
+
+export interface RecordHydraulicTestInput {
+  unitId: string;
+  machineId: string;
+  testPressureBar: number;
+  holdingTimeSeconds: number;
+  pressureDropBar: number;
+  reliefValveCrackBar?: number;
+  notes?: string;
+}
+
+export interface RecordPdiInspectionInput {
+  unitId: string;
+  disposition: 'RELEASED' | 'QUARANTINE' | 'REJECTED';
+  notes?: string;
+}

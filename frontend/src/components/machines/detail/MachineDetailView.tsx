@@ -14,6 +14,7 @@ import type { ProductionRun } from '../../../types/production.js';
 import { StatusBadge } from '../../common/StatusBadge.js';
 import { TelemetryGauges } from './TelemetryGauges.js';
 import { BarrelHeatingZones } from './BarrelHeatingZones.js';
+import { FabricationTelemetryCard } from './FabricationTelemetryCard.js';
 import { Euromap77DiagnosticsCard } from './Euromap77DiagnosticsCard.js';
 import { IngestSourceSelectorCard } from './IngestSourceSelectorCard.js';
 import { ScenarioControlPanel } from './ScenarioControlPanel.js';
@@ -55,6 +56,12 @@ export const MachineDetailView: React.FC<MachineDetailViewProps> = ({
   const scrapQuantity = activeRun ? activeRun.rejectQuantity : 0;
   const totalParts = goodQuantity + scrapQuantity;
   const scrapRate = totalParts > 0 ? ((scrapQuantity / totalParts) * 100).toFixed(2) : '0.00';
+
+  const isFabricationStation = Boolean(
+    machine.stationType &&
+      machine.stationType !== 'INJECTION_MACHINE' &&
+      !machine.code.startsWith('IMM-'),
+  );
 
   return (
     <div className="space-y-6">
@@ -149,22 +156,47 @@ export const MachineDetailView: React.FC<MachineDetailViewProps> = ({
             <Cpu className="h-4 w-4 text-[#6B6E76]" />
           </div>
           <div className="space-y-1 text-xs">
-            <div className="flex justify-between">
-              <span className="text-[#505258]">Clamping force:</span>
-              <span className="font-mono font-semibold text-[#292A2E]">{tonnageValue} metric tons</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#505258]">Total shots:</span>
-              <span className="font-mono text-[#292A2E]">{totalShots.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#505258]">Shot capacity:</span>
-              <span className="font-mono text-[#292A2E]">{machine.shotCapacityGrams ?? 480}g PS</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#505258]">Drive type:</span>
-              <span className="text-[#292A2E]">Servo-hydraulic</span>
-            </div>
+            {isFabricationStation ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Station Type:</span>
+                  <span className="font-semibold text-[#292A2E]">
+                    {machine.stationType ? machine.stationType.replace(/_/g, ' ') : 'Discrete Bay'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Cumulative Cycles:</span>
+                  <span className="font-mono text-[#292A2E]">{totalShots.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">PLC Protocol:</span>
+                  <span className="font-mono text-[#1868DB]">{machine.plcProtocol ?? 'MQTT'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">PLC Device ID:</span>
+                  <span className="font-mono text-[#292A2E]">{machine.plcDeviceId ?? machine.code}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Clamping force:</span>
+                  <span className="font-mono font-semibold text-[#292A2E]">{tonnageValue} metric tons</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Total shots:</span>
+                  <span className="font-mono text-[#292A2E]">{totalShots.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Shot capacity:</span>
+                  <span className="font-mono text-[#292A2E]">{machine.shotCapacityGrams ?? 480}g PS</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#505258]">Drive type:</span>
+                  <span className="text-[#292A2E]">Servo-hydraulic</span>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -267,14 +299,21 @@ export const MachineDetailView: React.FC<MachineDetailViewProps> = ({
 
      
 
-      {/* Real-time Injection Pressures & Cushion Gauges */}
-      <TelemetryGauges metrics={machine.latestMetrics} />
+      {/* Adaptive Telemetry: Fabrication & Hydraulic Gauges vs Plastic Injection */}
+      {isFabricationStation ? (
+        <FabricationTelemetryCard machine={machine} onRefresh={onRefresh} />
+      ) : (
+        <>
+          {/* Real-time Injection Pressures & Cushion Gauges */}
+          <TelemetryGauges metrics={machine.latestMetrics} />
 
-      {/* 4-Zone Electric Barrel Heating Profiles */}
-      <BarrelHeatingZones
-        temperatures={machine.latestMetrics?.barrelTemperatures}
-        hasHeaterFault={hasHeaterFault}
-      />
+          {/* 4-Zone Electric Barrel Heating Profiles */}
+          <BarrelHeatingZones
+            temperatures={machine.latestMetrics?.barrelTemperatures}
+            hasHeaterFault={hasHeaterFault}
+          />
+        </>
+      )}
 
       {/* Telemetry Ingestion Source Selector (Simulator / MQTT / Modbus TCP) */}
       <IngestSourceSelectorCard machineCode={machine.code} />

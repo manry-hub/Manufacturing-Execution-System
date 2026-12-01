@@ -55,7 +55,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ runs }) => {
   // Quarantine Modal State
   const [quarantineModalOpen, setQuarantineModalOpen] = useState<boolean>(false);
   const [quarantineTarget, setQuarantineTarget] = useState<{ lotId: string; lotNumber: string } | null>(null);
-  const [quarantineReason, setQuarantineReason] = useState<string>('Polymer melt flow index out of spec');
+  const [quarantineReason, setQuarantineReason] = useState<string>('Material mill test certificate or mechanical properties out of spec');
   const [isQuarantining, setIsQuarantining] = useState<boolean>(false);
 
   // Machine Hopper Residual Levels State
@@ -247,7 +247,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ runs }) => {
         <div>
           <h1 className="text-xl font-bold text-[#292A2E] tracking-tight">Raw materials & bidirectional genealogy</h1>
           <p className="text-sm text-[#505258] mt-0.5">
-            Resin lots, hopper intake validation, and end-to-end forward/backward traceability.
+            Raw materials inventory (steel plates, seamless pipes, seal kits), staging allocation, and forward/backward traceability.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -279,7 +279,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ runs }) => {
             className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1868DB] hover:bg-[#1558BC] text-white shadow-xs transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Load hopper (Intake)</span>
+            <span>Stage / Intake material</span>
           </button>
         </div>
       </div>
@@ -769,8 +769,8 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ runs }) => {
           <div className="max-w-md w-full bg-[#FFFFFF] rounded-lg border border-[#0B120E24] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 bg-[#FFFFFF] border-b border-[#0B120E24] flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#292A2E]">Load material to hopper</h3>
-                <p className="text-xs text-[#505258]">Record resin intake for active machine run</p>
+                <h3 className="text-base font-bold text-[#292A2E]">Stage raw material to workstation</h3>
+                <p className="text-xs text-[#505258]">Record material intake and allocation for active run</p>
               </div>
               <button
                 type="button"
@@ -783,7 +783,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({ runs }) => {
 
             <form onSubmit={handleLoadHopper} className="p-5 space-y-4">
               <div>
-                <label htmlFor="hopper-target-run-select" className="block text-xs font-semibold text-[#505258] mb-1">Target active run / machine</label>
+                <label htmlFor="hopper-target-run-select" className="block text-xs font-semibold text-[#505258] mb-1">Target active run / workstation</label>
                 <select
                   id="hopper-target-run-select"
                   value={selectedRunId}

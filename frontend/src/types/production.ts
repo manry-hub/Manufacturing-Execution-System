@@ -59,13 +59,65 @@ export interface ProductionOrder {
   assignedMachine?: { id: string; code: string; name: string };
   assignedMold?: Mold;
   operationSteps?: OrderOperationStep[];
+  customerName?: string | null;
+  chassisModel?: string | null;
+  bodyFamily?: string | null;
+  vinSerialPrefix?: string | null;
+  erpWorkOrderRef?: string | null;
+}
+
+export interface UnitGenealogyComponent {
+  id: string;
+  componentPartNumber: string;
+  componentDescription: string;
+  supplierLotNumber?: string | null;
+  heatNumber?: string | null;
+  certificateNumber?: string | null;
+  installedAt: string;
+}
+
+export interface HydraulicTestRecord {
+  id: string;
+  testBenchMachineId: string;
+  testPressureBar: number;
+  holdingDurationSec: number;
+  pressureDropBar: number;
+  isPass: boolean;
+  testerStaffId: string;
+  testedAt: string;
+  notes?: string | null;
+}
+
+export interface SerializedUnit {
+  id: string;
+  serialNumber: string;
+  productionOrderId: string;
+  currentStepId?: string | null;
+  status:
+    | 'PENDING'
+    | 'IN_FABRICATION'
+    | 'WELDED'
+    | 'PAINTED'
+    | 'TEST_PASSED'
+    | 'TEST_FAILED'
+    | 'PDI_PASSED'
+    | 'SHIPPED';
+  qrCodeData?: string | null;
+  heatNumber?: string | null;
+  materialSpec?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  genealogyComponents?: UnitGenealogyComponent[];
+  hydraulicTests?: HydraulicTestRecord[];
 }
 
 export interface ProductionRun {
   id: string;
   productionOrderId: string;
   machineId: string;
-  moldId: string;
+  moldId?: string | null;
+  toolingId?: string | null;
+  serializedUnitId?: string | null;
   status: RunStatus;
   totalShots: number;
   goodQuantity: number;
@@ -74,6 +126,11 @@ export interface ProductionRun {
   endTime?: string | null;
   productionOrder?: ProductionOrder;
   mold?: Mold;
+  tooling?: {
+    id: string;
+    code: string;
+    name: string;
+  } | null;
   machine?: {
     code: string;
     name: string;

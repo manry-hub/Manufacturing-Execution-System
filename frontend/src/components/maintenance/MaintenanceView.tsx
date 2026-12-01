@@ -18,6 +18,7 @@ interface MaintenanceViewProps {
 
 export const MaintenanceView: React.FC<MaintenanceViewProps> = () => {
   const [molds, setMolds] = useState<Mold[]>([]);
+  const [toolings, setToolings] = useState<any[]>([]);
   const [schedules, setSchedules] = useState<Record<string, MoldPmSchedule[]>>({});
   const [workOrders, setWorkOrders] = useState<MaintenanceWorkOrder[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -33,12 +34,14 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = () => {
     setIsLoading(true);
     setFeedbackMessage(null);
     try {
-      const [moldsData, woData] = await Promise.all([
+      const [moldsData, woData, toolingsData] = await Promise.all([
         api.getMolds(),
         api.getMaintenanceWorkOrders(),
+        api.getToolings().catch(() => []),
       ]);
       setMolds(moldsData);
       setWorkOrders(woData);
+      setToolings(toolingsData);
 
       // Fetch PM schedules for each mold
       const scheduleMap: Record<string, MoldPmSchedule[]> = {};
@@ -307,6 +310,76 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = () => {
             );
           })}
         </div>
+
+        {/* Fabrication Tooling Health Scorecards (Hydraxle) */}
+        {toolings.length > 0 && (
+          <div className="space-y-4 pt-6 border-t border-[#0B120E14]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wrench className="h-4 w-4 text-[#1868DB]" />
+                <h2 className="text-sm font-bold text-[#292A2E] uppercase tracking-wider">
+                  Fabrication tooling wear & life cycles (Hydraxle)
+                </h2>
+              </div>
+              <span className="text-xs text-[#6B6E76]">Punch & dies, plasma consumables, honing heads, weld fixtures</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {toolings.map((tool) => {
+                const strokePct = Math.min(
+                  100,
+                  Math.round(((tool.currentCycles ?? 0) / (tool.maxCycles || 50000)) * 100),
+                );
+                return (
+                  <div
+                    key={tool.id}
+                    className="p-5 rounded-lg bg-[#FFFFFF] border border-[#0B120E24] shadow-xs space-y-4"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <span className="text-xs font-bold text-[#1868DB] uppercase tracking-wider font-mono">
+                          {tool.code}
+                        </span>
+                        <h3 className="text-sm font-bold text-[#292A2E]">{tool.name}</h3>
+                      </div>
+                      <span className="text-xs font-medium px-2 py-0.5 rounded-[3px] bg-[#E9F2FE] text-[#123263] border border-[#B3D4FF]">
+                        {tool.toolingType.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-[#505258]">Service Life Used</span>
+                        <span className="font-mono font-bold text-[#292A2E]">
+                          {(tool.currentCycles ?? 0).toLocaleString()} / {(tool.maxCycles || 50000).toLocaleString()} cycles ({strokePct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-[#E1E4EA] overflow-hidden">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            strokePct >= 90
+                              ? 'bg-[#BF2600]'
+                              : strokePct >= 75
+                              ? 'bg-[#E06C00]'
+                              : 'bg-[#216E4E]'
+                          }`}
+                          style={{ width: `${strokePct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-[#0B120E14] flex items-center justify-between text-xs">
+                      <span className="text-[#6B6E76]">Type: {tool.toolingType?.replace(/_/g, ' ')}</span>
+                      <span className="font-bold px-2 py-0.5 rounded-[3px] bg-[#EFFFD6] text-[#37471F] border border-[#6A9A23]">
+                        {tool.status}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Section 2: Maintenance Work Orders Table */}

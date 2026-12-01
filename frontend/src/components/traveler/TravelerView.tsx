@@ -136,7 +136,7 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
             </span>
           </div>
           <p className="text-xs text-[#505258] mt-0.5">
-            Cryptographic batch release, resin lot genealogy, process parameter tolerances, and thermal label generation.
+            Cryptographic batch release, mill heat & raw material genealogy, process parameter tolerances, and digital traveler certificate.
           </p>
         </div>
 
@@ -338,9 +338,11 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#505258] block">Mold / Cavities</span>
+                    <span className="text-[#505258] block">Tooling / Mold</span>
                     <span className="font-bold text-[#292A2E]">
-                      {traveler.moldCode} ({traveler.cavityCount} Cav)
+                      {traveler.moldCode && traveler.moldCode !== 'N/A'
+                        ? `${traveler.moldCode} (${traveler.cavityCount} Cav)`
+                        : 'Fabrication Jigs / NC Tooling'}
                     </span>
                   </div>
                 </div>
@@ -359,9 +361,9 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#505258] block">Total Shots</span>
+                    <span className="text-[#505258] block">Total Strokes / Cycles</span>
                     <span className="font-mono font-bold text-[#292A2E]">
-                      {traveler.totalShots.toLocaleString()} strokes
+                      {traveler.totalShots.toLocaleString()} cycles
                     </span>
                   </div>
                   <div>
@@ -379,7 +381,7 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                   <div className="flex items-center gap-2">
                     <Box className="h-4 w-4 text-[#1868DB]" />
                     <h2 className="text-sm font-bold text-[#292A2E]">
-                      Raw Material Lineage & Hopper Consumption
+                      Raw Material Lineage & Mill Heat Traceability
                     </h2>
                   </div>
                   <span className="text-xs text-[#505258]">Forward / Backward Trace Active</span>
@@ -389,11 +391,11 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                   <table className="w-full text-xs text-left">
                     <thead>
                       <tr className="border-b border-[#0B120E14] text-[#505258] bg-[#F8F8F8]">
-                        <th className="py-2 px-3 font-semibold">Resin / Material Name</th>
-                        <th className="py-2 px-3 font-semibold">Lot Number</th>
-                        <th className="py-2 px-3 font-semibold">Supplier / Mfr</th>
-                        <th className="py-2 px-3 font-semibold">Allocated (kg)</th>
-                        <th className="py-2 px-3 font-semibold">Consumed (kg)</th>
+                        <th className="py-2 px-3 font-semibold">Material Specification / Grade</th>
+                        <th className="py-2 px-3 font-semibold">Heat / Lot Number</th>
+                        <th className="py-2 px-3 font-semibold">Mill / Supplier Mfr</th>
+                        <th className="py-2 px-3 font-semibold">Allocated</th>
+                        <th className="py-2 px-3 font-semibold">Consumed</th>
                         <th className="py-2 px-3 font-semibold">Intake Timestamp</th>
                       </tr>
                     </thead>
@@ -794,13 +796,19 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
               <div className="flex justify-between items-start border-b-2 border-[#1868DB] pb-6 mb-6">
                 <div>
                   <h1 className="text-2xl font-black tracking-tight text-[#292A2E]">
-                    APEX PRECISION INJECTION SYSTEMS
+                    {traveler.partNumber.startsWith('HYD') || traveler.partNumber.startsWith('DUMP')
+                      ? 'PT HYDRAXLE PERKASA'
+                      : 'APEX PRECISION SYSTEMS'}
                   </h1>
                   <p className="text-xs text-[#505258] mt-0.5">
-                    Advanced Engineering Polymer Solutions • IATF 16949:2016 Certified Facility
+                    {traveler.partNumber.startsWith('HYD') || traveler.partNumber.startsWith('DUMP')
+                      ? 'Karoseri Dump Body & Telescopic Hydraulic Hoist Systems • ISO 9001 & SRUT Certified Facility'
+                      : 'Advanced Engineering Polymer Solutions • IATF 16949:2016 Certified Facility'}
                   </p>
                   <p className="text-xs text-[#505258]">
-                    100 Industrial Parkway, Tech Park Sector 4 • QA-Compliance@apex-mes.local
+                    {traveler.partNumber.startsWith('HYD') || traveler.partNumber.startsWith('DUMP')
+                      ? 'Jl. Raya Serang Km 14.5, Cikupa, Tangerang, Banten • QA-Hydraxle@hydraxle.co.id'
+                      : '100 Industrial Parkway, Tech Park Sector 4 • QA-Compliance@apex-mes.local'}
                   </p>
                 </div>
                 <div className="text-right">
@@ -853,7 +861,7 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#505258] block">Raw Resin Lot Number:</span>
+                    <span className="text-[#505258] block">Raw Material Heat / Lot Number:</span>
                     <span className="font-mono font-bold text-[#1868DB]">{coc.resinLotNumber}</span>
                   </div>
                 </div>
@@ -861,10 +869,10 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                 {/* Material Specification */}
                 <div>
                   <h3 className="font-bold text-sm text-[#292A2E] mb-1">
-                    Raw Material Specification & Chemical Directives
+                    Raw Material Specification & Mill Heat Compliance (EN 10204 3.1)
                   </h3>
                   <p className="text-[#505258] mb-2">
-                    Resin Grade: <strong className="text-[#292A2E]">{coc.materialSpecification}</strong>
+                    Material Grade: <strong className="text-[#292A2E]">{coc.materialSpecification}</strong>
                   </p>
                   <ul className="list-disc pl-5 space-y-1 text-[#505258]">
                     {coc.standardsCompliance.map((std, i) => (
@@ -994,7 +1002,7 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                         AIAG B-10 / ODETTE SHIPPING LABEL
                       </span>
                       <span className="text-[10px] font-mono font-bold">
-                        PLANT ID: APEX-MOLD-01
+                        PLANT ID: {traveler.partNumber.startsWith('HYD') || traveler.partNumber.startsWith('DUMP') ? 'HYDRAXLE-CIKUPA-01' : 'APEX-MOLD-01'}
                       </span>
                     </div>
 
@@ -1039,7 +1047,7 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
 
                     {/* Serial Barcode Block */}
                     <div className="border-b-2 border-black pb-2 mb-2">
-                      <span className="text-[9px] font-bold block">(S) CARTON SERIAL NUMBER</span>
+                      <span className="text-[9px] font-bold block">(S) CARTON / UNIT SERIAL</span>
                       <span className="text-sm font-bold font-mono">
                         {traveler.packagingManifest.units[selectedLabelIndex]?.barcode ?? 'PKG-0001'}
                       </span>
@@ -1051,9 +1059,9 @@ export const TravelerView: React.FC<TravelerViewProps> = ({ runs }) => {
                     {/* Material Lot & Date */}
                     <div className="grid grid-cols-2 border-b-2 border-black pb-2 mb-2 text-xs">
                       <div>
-                        <span className="text-[9px] font-bold block">(1T) RESIN LOT</span>
+                        <span className="text-[9px] font-bold block">(1T) HEAT / LOT NO</span>
                         <span className="font-mono font-bold text-xs">
-                          {traveler.materials[0]?.lotNumber ?? 'LOT-PP-202610-01'}
+                          {traveler.materials[0]?.lotNumber ?? 'HEAT-2026-01'}
                         </span>
                       </div>
                       <div className="text-right">

@@ -10,8 +10,8 @@
 
 | Item         | Value                                                           |
 | ------------ | --------------------------------------------------------------- |
-| Project Type | Fullstack (Modular Monolith)                                    |
-| Git Location | `backend/` and `frontend/` — single monorepo (`pnpm workspace`) |
+| Project Type | Fullstack (Go Modular Monolith + React SPA)                     |
+| Git Location | `backend/` (Go 1.25) and `frontend/` (React 19 + Vite)          |
 
 ---
 
@@ -19,13 +19,13 @@
 
 ### Architecture Pattern
 
-**Modular Monolith**
+**Go Modular Monolith**
 
 **Rationale:**
 
-1. **Domain Cohesion:** MES business logic involves tightly coupled operational entities (e.g., machine cycle events update production run counters, trigger OEE loss calculations, and correlate with active Andon tickets). A modular monolith avoids distributed transactions, dual-write anomalies, and network hop latency during initial development.
-2. **Modular Isolation:** Each bounded domain context (Master Data, Production Execution, Machine Integration, OEE Analytics, Digital Andon, Security & Audit) is encapsulated in an isolated NestJS module with explicit public service interfaces.
-3. **Evolutionary Decoupling:** The machine integration layer operates behind an adapter interface. If high-throughput ingestion or telemetry caching requires independent horizontal scaling in the future, it can be extracted into a dedicated service without altering core MES domain rules.
+1. **Domain Cohesion & Goroutine Concurrency:** MES business logic tightly couples real-time equipment telemetry (`iot`, `telemetry`, `simulator`), ISO 22400-2 OEE & SPC computation (`oee`, `analytics`), and shop-floor execution (`andon`, `execution`, `auth`, `iam`, `integration`). Running all 18 domains in a single Go binary (`backend/`) delivers deterministic goroutine concurrency, low memory overhead, and zero inter-service network hops.
+2. **Modular Isolation:** Each bounded domain context is encapsulated in an isolated Go package under `backend/internal/` (`iot`, `telemetry`, `simulator`, `oee`, `analytics`, `andon`, `auth`, `iam`, `audit`, `masterdata`, `execution`, `integration`, `ws`) with explicit interfaces.
+3. **Native Real-Time Transport:** A dedicated WebSocket hub (`backend/internal/ws`) streams telemetry and domain events directly to the React frontend over `/ws/telemetry`.
 
 ### 1.2 Hybrid ISA-95 Work Center Architecture
 
@@ -60,7 +60,20 @@ To balance deep vertical equipment telemetry (plastic injection mechanics) with 
    - Allows orders to be executed in **Simple 1-Step Mode** (`Molding -> Completed`) for commodity parts, or **Multi-Step Regulated Mode** (`Molding -> Secondary Finishing -> Packaging Verification`) for high-precision components.
    - Preserves complete backward compatibility with all existing Phase 1–4 dashboards and database structures.
 
-### 1.3 High-Level Diagram
+### 1.3 Discrete Metal Fabrication & Hydraulic Cylinder Architecture Extension (PT Hydraxle Perkasa)
+
+To accommodate heavy commercial vehicle body building (*dump truck bodies*) and telescopic hydraulic cylinder/hoist manufacturing, the core MES provides native discrete manufacturing abstractions:
+
+1. **ERP Work Order Ingestion (`ErpInboundService`)**:
+   - Ingests multi-station discrete production routing steps (`PLASMA_CNC_CUTTING`, `PRESS_BRAKE_BENDING`, `SUBFRAME_WELDING`, `VERTICAL_HONING`, `HYDRAULIC_TEST_BENCH`, `PAINTING_BOOTH`, `PDI_INSPECTION`) directly from external ERP with pre-generated serialized physical units.
+2. **Tooling & Fixture Lifecycle**:
+   - Manages punch & die sets, plasma consumables, honing heads, and weld jigs through `Tooling` master data with stroke/cycle wear tracking and service limits.
+3. **ISO 10100 Hydraulic Proof Testing & PDI Homologation**:
+   - Dedicated quality gate asserting hydrostatic proof pressure $\ge 210\,\text{bar}$, holding duration $\ge 180\,\text{s}$, and pressure drop $\le 2.0\,\text{bar}$ before allowing Pre-Delivery Inspection (PDI) sign-off under Indonesian Ministry of Transportation homologation (PP No. 55 / 2012 / SRUT).
+4. **Mill Heat Number Traceability**:
+   - Digital traveler and Certificate of Conformance (COC) record mill test certificates (EN 10204 Type 3.1) for steel plates (e.g. SSAB Hardox 450) and seamless cold drawn tubes (St52 BK+S).
+
+### 1.4 High-Level Diagram
 
 ```text
 +---------------------------------------------------------------------------------------------------+
