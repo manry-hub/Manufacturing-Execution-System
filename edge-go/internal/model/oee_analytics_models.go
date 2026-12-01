@@ -43,6 +43,8 @@ type ProductionRun struct {
 	ProductionOrderID string           `gorm:"column:production_order_id;type:varchar(36)" json:"productionOrderId"`
 	MachineID         string           `gorm:"column:machine_id;type:varchar(36)" json:"machineId"`
 	MoldID            *string          `gorm:"column:mold_id;type:varchar(36)" json:"moldId"`
+	ToolingID         *string          `gorm:"column:tooling_id;type:varchar(36)" json:"toolingId"`
+	Status            string           `gorm:"column:status;type:varchar(30)" json:"status"`
 	StartTime         time.Time        `gorm:"column:start_time" json:"startTime"`
 	EndTime           *time.Time       `gorm:"column:end_time" json:"endTime"`
 	TotalShots        int              `gorm:"column:total_shots" json:"totalShots"`
