@@ -11,7 +11,7 @@
 
 ## Overview
 
-This runbook defines the standard deployment, automated restart supervision, database migration, and disaster recovery procedures for the Manufacturing Execution System (MES). The production environment runs on an on-premise industrial edge server using **Docker Compose v2** (`edge-go` multi-stage Go binary, `mssql`, and `mosquitto`), automated systemd service supervision, and transactional SQL migrations via `edge-go/cmd/migrate`.
+This runbook defines the standard deployment, automated restart supervision, database migration, and disaster recovery procedures for the Manufacturing Execution System (MES). The production environment runs on an on-premise industrial edge server using **Docker Compose v2** (`backend` multi-stage Go binary, `mssql`, and `mosquitto`), automated systemd service supervision, and transactional SQL migrations via `backend/cmd/migrate`.
 
 ---
 

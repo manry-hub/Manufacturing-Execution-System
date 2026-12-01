@@ -34,11 +34,11 @@ services:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
 
-  edge-go:
+  backend:
     build:
-      context: ./edge-go
+      context: ./backend
       dockerfile: Dockerfile
-    container_name: mes-edge-go
+    container_name: mes-backend
     restart: unless-stopped
     depends_on:
       mssql:
