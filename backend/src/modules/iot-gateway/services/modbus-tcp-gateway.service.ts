@@ -95,6 +95,10 @@ export class ModbusTcpGatewayService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.configService.get<string>('EDGE_GO_ENABLED', 'false') === 'true') {
+      this.logger.log('Modbus TCP Gateway is delegated to edge-go (EDGE_GO_ENABLED=true)');
+      return;
+    }
     const isEnabled = this.configService.get<string>('MODBUS_ENABLED', 'true') === 'true';
     if (!isEnabled) {
       this.logger.log('Modbus TCP Gateway is disabled via configuration (MODBUS_ENABLED=false)');
