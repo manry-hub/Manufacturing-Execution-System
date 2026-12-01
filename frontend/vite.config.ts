@@ -37,10 +37,11 @@ export default defineConfig({
             '/api/v1/maintenance': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/scheduling': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/traveler': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/integration': { target: edgeGoTarget, changeOrigin: true },
             '/ws/telemetry': { target: edgeGoTarget, ws: true, changeOrigin: true },
           }
         : {}),
-      '/api': { target: 'http://localhost:3000', changeOrigin: true },
+      '/api': { target: useEdgeGo ? edgeGoTarget : 'http://localhost:3000', changeOrigin: true },
       '/socket.io': { target: 'http://localhost:3000', ws: true },
     },
   },
