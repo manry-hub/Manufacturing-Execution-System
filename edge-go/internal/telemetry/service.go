@@ -129,11 +129,17 @@ type Broadcaster interface {
 	BroadcastTelemetry(event model.NormalizedMachineEvent, internalMachineID string)
 }
 
+// FaultHandler handles automated fault side-effects (e.g. Andon ticket creation).
+type FaultHandler interface {
+	OnFaultEvent(ctx context.Context, event model.NormalizedMachineEvent, machineID string)
+}
+
 // IngestionService mirrors NestJS TelemetryIngestionService with thread-safe caches.
 type IngestionService struct {
-	repo        Repository
-	bridge      *Bridge
-	broadcaster Broadcaster
+	repo         Repository
+	bridge       *Bridge
+	broadcaster  Broadcaster
+	faultHandler FaultHandler
 
 	mu                    sync.RWMutex
 	machineCodeToID       map[string]string
@@ -155,6 +161,11 @@ func NewIngestionService(repo Repository, bridge *Bridge) *IngestionService {
 // SetBroadcaster attaches a native WebSocket broadcaster for direct push without HTTP bridge overhead.
 func (s *IngestionService) SetBroadcaster(b Broadcaster) {
 	s.broadcaster = b
+}
+
+// SetFaultHandler attaches an automated fault handler (e.g. AndonService).
+func (s *IngestionService) SetFaultHandler(fh FaultHandler) {
+	s.faultHandler = fh
 }
 
 // ResolveMachineID resolves machine code or UUID to internal machine ID and code.
@@ -341,6 +352,9 @@ func (s *IngestionService) IngestEvent(ctx context.Context, event model.Normaliz
 			Event:             event,
 			InternalMachineID: machineID,
 		})
+	}
+	if s.faultHandler != nil && event.EventType == model.EventFaultStarted {
+		s.faultHandler.OnFaultEvent(ctx, event, machineID)
 	}
 
 	return model.IngestionResult{

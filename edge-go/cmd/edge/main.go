@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"mes/edge-go/internal/analytics"
+	"mes/edge-go/internal/andon"
 	"mes/edge-go/internal/config"
 	"mes/edge-go/internal/handler"
 	"mes/edge-go/internal/iot"
@@ -48,6 +49,9 @@ func main() {
 	teleSvc := telemetry.NewIngestionService(repo, bridge)
 	teleSvc.SetBroadcaster(wsHub)
 
+	andonSvc := andon.NewService(andon.NewGormRepository(db), wsHub)
+	teleSvc.SetFaultHandler(andonSvc)
+
 	selector := iot.NewIngestSourceSelector()
 	mqttSvc := iot.NewMqttIngestionService(cfg.MQTTBrokerURL, teleSvc, selector)
 	mqttSvc.Start(ctx)
@@ -80,6 +84,7 @@ func main() {
 		Spc:            spcSvc,
 		Fmea:           fmeaSvc,
 		WSHub:          wsHub,
+		Andon:          andonSvc,
 	})
 
 	srv := &http.Server{

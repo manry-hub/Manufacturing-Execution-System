@@ -19,6 +19,7 @@ export default defineConfig({
             '/api/v1/simulator': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/oee': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/analytics': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/andon': { target: edgeGoTarget, changeOrigin: true },
             '/ws/telemetry': { target: edgeGoTarget, ws: true, changeOrigin: true },
           }
         : {}),

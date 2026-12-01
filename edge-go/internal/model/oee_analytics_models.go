@@ -70,15 +70,19 @@ type OeeResult struct {
 func (OeeResult) TableName() string { return "oee_results" }
 
 type AndonTicket struct {
-	ID          string    `gorm:"column:id;primaryKey;type:varchar(36)" json:"id"`
-	MachineID   string    `gorm:"column:machine_id;type:varchar(36)" json:"machineId"`
-	ReasonCode  string    `gorm:"column:reason_code;type:varchar(50)" json:"reasonCode"`
-	Category    string    `gorm:"column:category;type:varchar(50)" json:"category"`
-	Severity    string    `gorm:"column:severity;type:varchar(30)" json:"severity"`
-	Status      string    `gorm:"column:status;type:varchar(30)" json:"status"`
-	Title       string    `gorm:"column:title;type:varchar(200)" json:"title"`
-	CreatedAt   time.Time `gorm:"column:created_at" json:"createdAt"`
-	ResolvedAt  *time.Time `gorm:"column:resolved_at" json:"resolvedAt"`
+	ID                 string     `gorm:"column:id;primaryKey;type:varchar(36)" json:"id"`
+	TicketNumber       string     `gorm:"column:ticket_number;type:varchar(50);uniqueIndex" json:"ticketNumber"`
+	MachineID          string     `gorm:"column:machine_id;type:varchar(36)" json:"machineId"`
+	Category           string     `gorm:"column:category;type:varchar(50)" json:"category"`
+	Status             string     `gorm:"column:status;type:varchar(30)" json:"status"`
+	ReportedByID       string     `gorm:"column:reported_by_id;type:varchar(36)" json:"reportedById"`
+	AssignedToID       *string    `gorm:"column:assigned_to_id;type:varchar(36)" json:"assignedToId"`
+	ReportTime         time.Time  `gorm:"column:report_time" json:"reportTime"`
+	ResponseTime       *time.Time `gorm:"column:response_time" json:"responseTime"`
+	ResolutionTime     *time.Time `gorm:"column:resolution_time" json:"resolutionTime"`
+	ConfirmedRootCause *string    `gorm:"column:confirmed_root_cause;type:nvarchar(500)" json:"confirmedRootCause"`
+	CorrectiveAction   *string    `gorm:"column:corrective_action;type:nvarchar(500)" json:"correctiveAction"`
+	Machine            *Machine   `gorm:"foreignKey:MachineID;references:ID" json:"machine,omitempty"`
 }
 
 func (AndonTicket) TableName() string { return "andon_tickets" }

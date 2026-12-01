@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"mes/edge-go/internal/analytics"
+	"mes/edge-go/internal/andon"
 	"mes/edge-go/internal/iot"
 	"mes/edge-go/internal/middleware"
 	"mes/edge-go/internal/model"
@@ -33,6 +34,7 @@ type Dependencies struct {
 	Spc            *analytics.SpcService
 	Fmea           *analytics.FmeaService
 	WSHub          *ws.Hub
+	Andon          *andon.Service
 }
 
 // RegisterRoutes mounts all API v1 endpoints with exact NestJS path parity.
@@ -488,6 +490,93 @@ func RegisterRoutes(r *gin.Engine, deps Dependencies) {
 		anGroup.GET("/cycle-time-distribution", func(c *gin.Context) {
 			bins, _ := strconv.Atoi(c.DefaultQuery("bins", "10"))
 			res, err := deps.Fmea.GetCycleTimeDistribution(c.Request.Context(), c.Query("machineCode"), bins)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+	}
+
+	// Andon routes (Phase 4)
+	if deps.Andon != nil {
+		andonGroup := v1.Group("/andon", auth)
+		andonGroup.GET("/tickets", func(c *gin.Context) {
+			res, err := deps.Andon.FindAll(c.Request.Context(), c.Query("machineId"), c.Query("status"), c.Query("category"))
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		andonGroup.POST("/tickets", func(c *gin.Context) {
+			var req andon.CreateTicketRequest
+			if err := c.ShouldBindJSON(&req); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			userID, _ := c.Get("userId")
+			uid, _ := userID.(string)
+			res, err := deps.Andon.CreateTicket(c.Request.Context(), req, uid)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusCreated, res)
+		})
+		andonGroup.GET("/tickets/:id", func(c *gin.Context) {
+			res, err := deps.Andon.FindOne(c.Request.Context(), c.Param("id"))
+			if err != nil {
+				status := http.StatusInternalServerError
+				if errors.Is(err, andon.ErrTicketNotFound) {
+					status = http.StatusNotFound
+				}
+				c.JSON(status, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		andonGroup.POST("/tickets/:id/acknowledge", func(c *gin.Context) {
+			userID, _ := c.Get("userId")
+			uid, _ := userID.(string)
+			res, err := deps.Andon.AcknowledgeTicket(c.Request.Context(), c.Param("id"), uid)
+			if err != nil {
+				status := http.StatusBadRequest
+				if errors.Is(err, andon.ErrTicketNotFound) {
+					status = http.StatusNotFound
+				}
+				c.JSON(status, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		andonGroup.POST("/tickets/:id/resolve", func(c *gin.Context) {
+			var req andon.ResolveTicketRequest
+			if err := c.ShouldBindJSON(&req); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			res, err := deps.Andon.ResolveTicket(c.Request.Context(), c.Param("id"), req)
+			if err != nil {
+				status := http.StatusBadRequest
+				if errors.Is(err, andon.ErrTicketNotFound) {
+					status = http.StatusNotFound
+				}
+				c.JSON(status, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		andonGroup.GET("/analytics/pareto", func(c *gin.Context) {
+			res, err := deps.Andon.GetParetoAnalytics(c.Request.Context())
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+			c.JSON(http.StatusOK, res)
+		})
+		andonGroup.GET("/analytics/mttr", func(c *gin.Context) {
+			res, err := deps.Andon.GetMttrAnalytics(c.Request.Context())
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 				return
