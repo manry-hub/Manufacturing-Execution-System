@@ -124,10 +124,16 @@ func (r *GormRepository) CommitTelemetry(
 	})
 }
 
+// Broadcaster pushes telemetry events directly to native WebSocket clients.
+type Broadcaster interface {
+	BroadcastTelemetry(event model.NormalizedMachineEvent, internalMachineID string)
+}
+
 // IngestionService mirrors NestJS TelemetryIngestionService with thread-safe caches.
 type IngestionService struct {
-	repo   Repository
-	bridge *Bridge
+	repo        Repository
+	bridge      *Bridge
+	broadcaster Broadcaster
 
 	mu                    sync.RWMutex
 	machineCodeToID       map[string]string
@@ -144,6 +150,11 @@ func NewIngestionService(repo Repository, bridge *Bridge) *IngestionService {
 		machineIDToCode:       make(map[string]string),
 		machineStateStartTime: make(map[string]time.Time),
 	}
+}
+
+// SetBroadcaster attaches a native WebSocket broadcaster for direct push without HTTP bridge overhead.
+func (s *IngestionService) SetBroadcaster(b Broadcaster) {
+	s.broadcaster = b
 }
 
 // ResolveMachineID resolves machine code or UUID to internal machine ID and code.
@@ -323,7 +334,9 @@ func (s *IngestionService) IngestEvent(ctx context.Context, event model.Normaliz
 		return model.IngestionResult{}, err
 	}
 
-	if s.bridge != nil {
+	if s.broadcaster != nil {
+		s.broadcaster.BroadcastTelemetry(event, machineID)
+	} else if s.bridge != nil {
 		s.bridge.Enqueue(model.BroadcastPayload{
 			Event:             event,
 			InternalMachineID: machineID,

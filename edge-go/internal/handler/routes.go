@@ -15,10 +15,12 @@ import (
 	"mes/edge-go/internal/oee"
 	"mes/edge-go/internal/simulator"
 	"mes/edge-go/internal/telemetry"
+	"mes/edge-go/internal/ws"
 )
 
 type Dependencies struct {
 	JWTSecret      string
+	BridgeSecret   string
 	EnablePprof    bool
 	Telemetry      *telemetry.IngestionService
 	Bridge         *telemetry.Bridge
@@ -30,6 +32,7 @@ type Dependencies struct {
 	OEE            *oee.Service
 	Spc            *analytics.SpcService
 	Fmea           *analytics.FmeaService
+	WSHub          *ws.Hub
 }
 
 // RegisterRoutes mounts all API v1 endpoints with exact NestJS path parity.
@@ -56,8 +59,34 @@ func RegisterRoutes(r *gin.Engine, deps Dependencies) {
 		dbg.GET("/trace", gin.WrapF(pprof.Trace))
 	}
 
+	if deps.WSHub != nil {
+		r.GET("/ws/telemetry", func(c *gin.Context) {
+			deps.WSHub.ServeWS(c.Writer, c.Request)
+		})
+	}
+
 	auth := middleware.JWTAuth(deps.JWTSecret)
 	v1 := r.Group("/api/v1")
+
+	if deps.WSHub != nil {
+		v1.POST("/ws/internal/publish", func(c *gin.Context) {
+			if deps.BridgeSecret != "" && c.GetHeader("X-Internal-Bridge-Secret") != deps.BridgeSecret {
+				c.JSON(http.StatusUnauthorized, gin.H{"message": "Invalid internal bridge secret"})
+				return
+			}
+			var body struct {
+				Rooms []string `json:"rooms" binding:"required"`
+				Event string   `json:"event" binding:"required"`
+				Data  any      `json:"data"`
+			}
+			if err := c.ShouldBindJSON(&body); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+				return
+			}
+			deps.WSHub.BroadcastToRooms(body.Rooms, body.Event, body.Data)
+			c.JSON(http.StatusOK, gin.H{"status": "PUBLISHED"})
+		})
+	}
 
 	// Telemetry routes
 	tele := v1.Group("/telemetry")

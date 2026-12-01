@@ -19,6 +19,7 @@ import (
 	"mes/edge-go/internal/oee"
 	"mes/edge-go/internal/simulator"
 	"mes/edge-go/internal/telemetry"
+	"mes/edge-go/internal/ws"
 )
 
 func main() {
@@ -40,8 +41,12 @@ func main() {
 	bridge.Start(ctx)
 	defer bridge.Stop()
 
+	wsHub := ws.NewHub()
+	defer wsHub.Stop()
+
 	repo := telemetry.NewGormRepository(db)
 	teleSvc := telemetry.NewIngestionService(repo, bridge)
+	teleSvc.SetBroadcaster(wsHub)
 
 	selector := iot.NewIngestSourceSelector()
 	mqttSvc := iot.NewMqttIngestionService(cfg.MQTTBrokerURL, teleSvc, selector)
@@ -62,6 +67,7 @@ func main() {
 	r := gin.Default()
 	handler.RegisterRoutes(r, handler.Dependencies{
 		JWTSecret:      cfg.JWTSecret,
+		BridgeSecret:   cfg.InternalBridgeSecret,
 		EnablePprof:    cfg.EnablePprof,
 		Telemetry:      teleSvc,
 		Bridge:         bridge,
@@ -73,6 +79,7 @@ func main() {
 		OEE:            oeeSvc,
 		Spc:            spcSvc,
 		Fmea:           fmeaSvc,
+		WSHub:          wsHub,
 	})
 
 	srv := &http.Server{
