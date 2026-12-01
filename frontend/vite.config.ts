@@ -30,6 +30,13 @@ export default defineConfig({
             '/api/v1/products': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/molds': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/toolings': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/production': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/quality': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/materials': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/packaging': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/maintenance': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/scheduling': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/traveler': { target: edgeGoTarget, changeOrigin: true },
             '/ws/telemetry': { target: edgeGoTarget, ws: true, changeOrigin: true },
           }
         : {}),

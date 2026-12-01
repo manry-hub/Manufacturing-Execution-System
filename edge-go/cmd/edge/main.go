@@ -17,6 +17,7 @@ import (
 	"mes/edge-go/internal/audit"
 	"mes/edge-go/internal/auth"
 	"mes/edge-go/internal/config"
+	"mes/edge-go/internal/execution"
 	"mes/edge-go/internal/handler"
 	"mes/edge-go/internal/iam"
 	"mes/edge-go/internal/iot"
@@ -61,6 +62,14 @@ func main() {
 	iamSvc := iam.NewService(db, auditSvc)
 	mdSvc := masterdata.NewService(db)
 
+	prodSvc := execution.NewProductionService(db, wsHub)
+	qualSvc := execution.NewQualityService(db, wsHub)
+	matSvc := execution.NewMaterialsService(db, wsHub)
+	pkgSvc := execution.NewPackagingService(db, wsHub)
+	mntSvc := execution.NewMaintenanceService(db, wsHub)
+	schSvc := execution.NewSchedulingService(db, wsHub)
+	travSvc := execution.NewTravelerService(db)
+
 	selector := iot.NewIngestSourceSelector()
 	mqttSvc := iot.NewMqttIngestionService(cfg.MQTTBrokerURL, teleSvc, selector)
 	mqttSvc.Start(ctx)
@@ -98,6 +107,13 @@ func main() {
 		IAM:            iamSvc,
 		Audit:          auditSvc,
 		MasterData:     mdSvc,
+		Production:     prodSvc,
+		Quality:        qualSvc,
+		Materials:      matSvc,
+		Packaging:      pkgSvc,
+		Maintenance:    mntSvc,
+		Scheduling:     schSvc,
+		Traveler:       travSvc,
 	})
 
 	srv := &http.Server{
