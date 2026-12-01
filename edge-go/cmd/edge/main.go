@@ -14,9 +14,13 @@ import (
 
 	"mes/edge-go/internal/analytics"
 	"mes/edge-go/internal/andon"
+	"mes/edge-go/internal/audit"
+	"mes/edge-go/internal/auth"
 	"mes/edge-go/internal/config"
 	"mes/edge-go/internal/handler"
+	"mes/edge-go/internal/iam"
 	"mes/edge-go/internal/iot"
+	"mes/edge-go/internal/masterdata"
 	"mes/edge-go/internal/oee"
 	"mes/edge-go/internal/simulator"
 	"mes/edge-go/internal/telemetry"
@@ -52,6 +56,11 @@ func main() {
 	andonSvc := andon.NewService(andon.NewGormRepository(db), wsHub)
 	teleSvc.SetFaultHandler(andonSvc)
 
+	auditSvc := audit.NewService(db)
+	authSvc := auth.NewService(db, cfg.JWTSecret, auditSvc)
+	iamSvc := iam.NewService(db, auditSvc)
+	mdSvc := masterdata.NewService(db)
+
 	selector := iot.NewIngestSourceSelector()
 	mqttSvc := iot.NewMqttIngestionService(cfg.MQTTBrokerURL, teleSvc, selector)
 	mqttSvc.Start(ctx)
@@ -85,6 +94,10 @@ func main() {
 		Fmea:           fmeaSvc,
 		WSHub:          wsHub,
 		Andon:          andonSvc,
+		Auth:           authSvc,
+		IAM:            iamSvc,
+		Audit:          auditSvc,
+		MasterData:     mdSvc,
 	})
 
 	srv := &http.Server{
