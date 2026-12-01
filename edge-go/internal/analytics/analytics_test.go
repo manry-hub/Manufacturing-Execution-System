@@ -29,9 +29,10 @@ func TestSpcCalculator_LimitsAndNelsonRules(t *testing.T) {
 func TestFmeaAndHistogram(t *testing.T) {
 	now := time.Now().UTC()
 	resolved := now.Add(30 * time.Minute)
+	rc := "HYD-LEAK"
 	tickets := []model.AndonTicket{
-		{ReasonCode: "HYD-LEAK", Category: "MAINTENANCE", Severity: "CRITICAL", CreatedAt: now, ResolvedAt: &resolved},
-		{ReasonCode: "HYD-LEAK", Category: "MAINTENANCE", Severity: "CRITICAL", CreatedAt: now, ResolvedAt: &resolved},
+		{ConfirmedRootCause: &rc, Category: "MAINTENANCE", ReportTime: now, ResolutionTime: &resolved},
+		{ConfirmedRootCause: &rc, Category: "MAINTENANCE", ReportTime: now, ResolutionTime: &resolved},
 	}
 	items := analytics.ComputeFmeaFromTickets(tickets)
 	require.Len(t, items, 1)

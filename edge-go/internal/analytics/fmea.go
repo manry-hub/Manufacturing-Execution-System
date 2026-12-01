@@ -38,7 +38,7 @@ func (s *FmeaService) GetFmeaAnalysis(ctx context.Context, machineCode string, d
 
 	var tickets []model.AndonTicket
 	if s.db != nil {
-		q := s.db.WithContext(ctx).Where("created_at >= ?", since)
+		q := s.db.WithContext(ctx).Where("report_time >= ?", since)
 		if machineCode != "" {
 			var m model.Machine
 			if err := s.db.WithContext(ctx).Where("code = ? OR id = ?", machineCode, machineCode).First(&m).Error; err == nil {
@@ -67,9 +67,9 @@ func ComputeFmeaFromTickets(tickets []model.AndonTicket) []FmeaItem {
 	}
 	grouped := make(map[string]*agg)
 	for _, t := range tickets {
-		key := t.ReasonCode
-		if key == "" {
-			key = t.Title
+		key := t.Category
+		if t.ConfirmedRootCause != nil && *t.ConfirmedRootCause != "" {
+			key = *t.ConfirmedRootCause
 		}
 		a, ok := grouped[key]
 		if !ok {
@@ -77,12 +77,12 @@ func ComputeFmeaFromTickets(tickets []model.AndonTicket) []FmeaItem {
 			grouped[key] = a
 		}
 		a.count++
-		sev := mapSeverityScore(t.Severity)
+		sev := mapCategorySeverityScore(t.Category)
 		if sev > a.maxSev {
 			a.maxSev = sev
 		}
-		if t.ResolvedAt != nil {
-			a.mttrSum += t.ResolvedAt.Sub(t.CreatedAt).Minutes()
+		if t.ResolutionTime != nil {
+			a.mttrSum += t.ResolutionTime.Sub(t.ReportTime).Minutes()
 			a.mttrCnt++
 		}
 	}
@@ -205,15 +205,15 @@ func ComputeHistogram(machineCode string, values []float64, binCount int) map[st
 	}
 }
 
-func mapSeverityScore(sev string) int {
-	switch sev {
-	case "CRITICAL", "EMERGENCY":
+func mapCategorySeverityScore(cat string) int {
+	switch cat {
+	case "MAINTENANCE", "SAFETY":
 		return 9
-	case "HIGH":
+	case "QUALITY":
 		return 7
-	case "MEDIUM":
+	case "MATERIAL":
 		return 5
 	default:
-		return 3
+		return 4
 	}
 }
