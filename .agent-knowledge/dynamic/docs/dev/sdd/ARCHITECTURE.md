@@ -10,8 +10,8 @@
 
 | Item         | Value                                                           |
 | ------------ | --------------------------------------------------------------- |
-| Project Type | Fullstack (Modular Monolith)                                    |
-| Git Location | `backend/` and `frontend/` — single monorepo (`pnpm workspace`) |
+| Project Type | Fullstack (Go Modular Monolith + React SPA)                     |
+| Git Location | `edge-go/` (Go 1.25) and `frontend/` (React 19 + Vite)          |
 
 ---
 
@@ -19,13 +19,13 @@
 
 ### Architecture Pattern
 
-**Modular Monolith**
+**Go Modular Monolith**
 
 **Rationale:**
 
-1. **Domain Cohesion:** MES business logic involves tightly coupled operational entities (e.g., machine cycle events update production run counters, trigger OEE loss calculations, and correlate with active Andon tickets). A modular monolith avoids distributed transactions, dual-write anomalies, and network hop latency during initial development.
-2. **Modular Isolation:** Each bounded domain context (Master Data, Production Execution, Machine Integration, OEE Analytics, Digital Andon, Security & Audit) is encapsulated in an isolated NestJS module with explicit public service interfaces.
-3. **Evolutionary Decoupling:** The machine integration layer operates behind an adapter interface. If high-throughput ingestion or telemetry caching requires independent horizontal scaling in the future, it can be extracted into a dedicated service without altering core MES domain rules.
+1. **Domain Cohesion & Goroutine Concurrency:** MES business logic tightly couples real-time equipment telemetry (`iot`, `telemetry`, `simulator`), ISO 22400-2 OEE & SPC computation (`oee`, `analytics`), and shop-floor execution (`andon`, `execution`, `auth`, `iam`, `integration`). Running all 18 domains in a single Go binary (`edge-go/`) delivers deterministic goroutine concurrency, low memory overhead, and zero inter-service network hops.
+2. **Modular Isolation:** Each bounded domain context is encapsulated in an isolated Go package under `edge-go/internal/` (`iot`, `telemetry`, `simulator`, `oee`, `analytics`, `andon`, `auth`, `iam`, `audit`, `masterdata`, `execution`, `integration`, `ws`) with explicit interfaces.
+3. **Native Real-Time Transport:** A dedicated WebSocket hub (`edge-go/internal/ws`) streams telemetry and domain events directly to the React frontend over `/ws/telemetry`.
 
 ### 1.2 Hybrid ISA-95 Work Center Architecture
 

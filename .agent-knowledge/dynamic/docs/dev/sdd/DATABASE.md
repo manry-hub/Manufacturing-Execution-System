@@ -12,6 +12,8 @@
 | ---------- | ------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `default`  | Microsoft SQL Server 2022 | `MES_DB`      | Primary data store: master data, work orders, production runs, immutable telemetry event logs, OEE rollups, Andon tickets, and audit logs. |
 
+> **Migrations & Seeding:** Schema DDL is managed by SQL migration files in `edge-go/migrations/` executed transactionally via `edge-go/cmd/migrate` (`pnpm db:migrate`, tracked in `schema_migrations`). Baseline operational seeding is executed via `edge-go/cmd/seed` (`pnpm db:seed`). Runtime queries use GORM (`gorm.io/driver/sqlserver`) without `AutoMigrate`.
+
 ---
 
 ## 2. Table Schemas
