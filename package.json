@@ -7,18 +7,18 @@
   },
   "scripts": {
     "dev": "concurrently -n go,web -c yellow,green \"pnpm dev:go\" \"pnpm dev:fe\"",
-    "dev:go": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/edge'",
+    "dev:go": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/edge'",
     "dev:fe": "pnpm --filter frontend dev",
     "build": "pnpm build:go && pnpm build:fe",
-    "build:go": "cd edge-go && go build -o bin/edge ./cmd/edge",
+    "build:go": "cd backend && go build -o bin/edge ./cmd/edge",
     "build:fe": "pnpm --filter frontend build",
     "lint": "pnpm --filter frontend lint",
     "test": "pnpm test:go",
-    "test:go": "cd edge-go && go test -race -count=1 ./...",
-    "db:migrate": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/migrate'",
-    "db:seed": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/seed'",
+    "test:go": "cd backend && go test -race -count=1 ./...",
+    "db:migrate": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/migrate'",
+    "db:seed": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd backend && go run ./cmd/seed'",
     "format": "prettier --write \"frontend/**/*.{ts,tsx,js,json,css,md}\"",
-    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules edge-go/bin"
+    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules backend/bin"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

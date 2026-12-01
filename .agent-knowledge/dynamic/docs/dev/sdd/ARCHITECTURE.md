@@ -11,7 +11,7 @@
 | Item         | Value                                                           |
 | ------------ | --------------------------------------------------------------- |
 | Project Type | Fullstack (Go Modular Monolith + React SPA)                     |
-| Git Location | `edge-go/` (Go 1.25) and `frontend/` (React 19 + Vite)          |
+| Git Location | `backend/` (Go 1.25) and `frontend/` (React 19 + Vite)          |
 
 ---
 
@@ -23,9 +23,9 @@
 
 **Rationale:**
 
-1. **Domain Cohesion & Goroutine Concurrency:** MES business logic tightly couples real-time equipment telemetry (`iot`, `telemetry`, `simulator`), ISO 22400-2 OEE & SPC computation (`oee`, `analytics`), and shop-floor execution (`andon`, `execution`, `auth`, `iam`, `integration`). Running all 18 domains in a single Go binary (`edge-go/`) delivers deterministic goroutine concurrency, low memory overhead, and zero inter-service network hops.
-2. **Modular Isolation:** Each bounded domain context is encapsulated in an isolated Go package under `edge-go/internal/` (`iot`, `telemetry`, `simulator`, `oee`, `analytics`, `andon`, `auth`, `iam`, `audit`, `masterdata`, `execution`, `integration`, `ws`) with explicit interfaces.
-3. **Native Real-Time Transport:** A dedicated WebSocket hub (`edge-go/internal/ws`) streams telemetry and domain events directly to the React frontend over `/ws/telemetry`.
+1. **Domain Cohesion & Goroutine Concurrency:** MES business logic tightly couples real-time equipment telemetry (`iot`, `telemetry`, `simulator`), ISO 22400-2 OEE & SPC computation (`oee`, `analytics`), and shop-floor execution (`andon`, `execution`, `auth`, `iam`, `integration`). Running all 18 domains in a single Go binary (`backend/`) delivers deterministic goroutine concurrency, low memory overhead, and zero inter-service network hops.
+2. **Modular Isolation:** Each bounded domain context is encapsulated in an isolated Go package under `backend/internal/` (`iot`, `telemetry`, `simulator`, `oee`, `analytics`, `andon`, `auth`, `iam`, `audit`, `masterdata`, `execution`, `integration`, `ws`) with explicit interfaces.
+3. **Native Real-Time Transport:** A dedicated WebSocket hub (`backend/internal/ws`) streams telemetry and domain events directly to the React frontend over `/ws/telemetry`.
 
 ### 1.2 Hybrid ISA-95 Work Center Architecture
 
