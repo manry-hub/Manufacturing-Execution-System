@@ -58,6 +58,10 @@ export class OpcUaClientDaemonService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    if (process.env.EDGE_GO_ENABLED === 'true') {
+      this.logger.log('OPC UA Client Daemon is delegated to edge-go (EDGE_GO_ENABLED=true)');
+      return;
+    }
     this.logger.log('Initializing OPC UA Client Daemon for Euromap 77...');
     // Scan configured machines and auto-connect any with OPC_UA source mode
     const allSources = this.ingestSelector.getAllSources();

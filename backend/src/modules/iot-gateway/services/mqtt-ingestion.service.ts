@@ -75,6 +75,11 @@ export class MqttIngestionService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.configService.get<string>('EDGE_GO_ENABLED', 'false') === 'true') {
+      this.connectionStatus = 'DISABLED';
+      this.logger.log('MQTT Gateway ingestion is delegated to edge-go (EDGE_GO_ENABLED=true)');
+      return;
+    }
     const isEnabled =
       this.configService.get<string>('MQTT_ENABLED', 'true') === 'true';
 

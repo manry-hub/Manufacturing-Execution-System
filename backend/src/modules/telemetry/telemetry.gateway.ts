@@ -113,6 +113,23 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
   }
 
   /**
+   * Forwards domain events to edge-go's native WebSocket hub when EDGE_GO_ENABLED=true.
+   */
+  private forwardToEdgeGo(rooms: string[], event: string, data: any): void {
+    if (process.env.EDGE_GO_ENABLED !== 'true') return;
+    const edgeUrl = process.env.EDGE_GO_URL || 'http://localhost:8080';
+    const secret = process.env.INTERNAL_BRIDGE_SECRET || 'mes-internal-bridge-secret';
+    void fetch(`${edgeUrl}/api/v1/ws/internal/publish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Bridge-Secret': secret,
+      },
+      body: JSON.stringify({ rooms, event, data }),
+    }).catch(() => undefined);
+  }
+
+  /**
    * Broadcasts production run lifecycle events (e.g. released to active).
    */
   public broadcastProductionEvent(
@@ -124,6 +141,7 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
       | 'production:run_completed',
     payload: any,
   ) {
+    this.forwardToEdgeGo(['module:production', 'plant:all'], event, payload);
     if (!this.server) return;
     this.server.to('module:production').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);
@@ -136,6 +154,7 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
     event: 'packaging:unit_created' | 'packaging:reconciled',
     payload: any,
   ) {
+    this.forwardToEdgeGo(['module:packaging', 'plant:all'], event, payload);
     if (!this.server) return;
     this.server.to('module:packaging').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);
@@ -151,6 +170,7 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
       | 'mold:stroke_accumulated',
     payload: any,
   ) {
+    this.forwardToEdgeGo(['module:maintenance', 'plant:all'], event, payload);
     if (!this.server) return;
     this.server.to('module:maintenance').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);
@@ -167,6 +187,9 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
       | 'quality:hydraulic_test_completed',
     payload: any,
   ) {
+    const rooms = ['module:quality', 'plant:all'];
+    if (payload?.machineId) rooms.push(`machine:${payload.machineId}`);
+    this.forwardToEdgeGo(rooms, event, payload);
     if (!this.server) return;
     this.server.to('module:quality').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);
@@ -186,6 +209,7 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
       | 'materials:lot_quarantined',
     payload: any,
   ) {
+    this.forwardToEdgeGo(['module:materials', 'plant:all'], event, payload);
     if (!this.server) return;
     this.server.to('module:materials').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);
@@ -203,6 +227,7 @@ export class TelemetryGateway implements OnGatewayInit, OnGatewayConnection, OnG
       | 'scheduling:timeline_updated',
     payload: any,
   ) {
+    this.forwardToEdgeGo(['module:scheduling', 'plant:all'], event, payload);
     if (!this.server) return;
     this.server.to('module:scheduling').emit(event, payload);
     this.server.to('plant:all').emit(event, payload);

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { io, type Socket } from 'socket.io-client';
 import type { TelemetryEventPayload } from '../types/machine.js';
 import type { PackagingUnit, RunReconciliation } from '../types/packaging.js';
 import type { MaintenanceWorkOrder } from '../types/maintenance.js';
@@ -47,180 +46,204 @@ export interface UseTelemetrySocketOptions {
   onSchedulingUpdated?: (data: { action?: string; orderId?: string; changeover?: MoldChangeoverRule }) => void;
 }
 
+interface WsEnvelope {
+  event: string;
+  data: any;
+}
+
 export function useTelemetrySocket(options: UseTelemetrySocketOptions = {}) {
   const [connected, setConnected] = useState<boolean>(false);
   const [latencyMs, setLatencyMs] = useState<number>(12);
   const [lastEvent, setLastEvent] = useState<TelemetryEventPayload | null>(null);
-  const socketRef = useRef<Socket | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const subscribedMachinesRef = useRef<Set<string>>(new Set());
   const subscribedModulesRef = useRef<Set<string>>(new Set());
 
-  // Keep latest callbacks in refs to prevent unnecessary socket re-attaching
   const callbacksRef = useRef(options);
   useEffect(() => {
     callbacksRef.current = options;
   }, [options]);
 
+  const sendCommand = useCallback((payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }, []);
+
   useEffect(() => {
-    // Socket.IO client connects to /ws/telemetry namespace
-    const socketUrl =
-      typeof window !== 'undefined' && window.location.hostname === 'localhost'
-        ? 'http://localhost:3000/ws/telemetry'
-        : '/ws/telemetry';
+    let disposed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let pingInterval: ReturnType<typeof setInterval> | undefined;
+    let attempt = 0;
 
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-    });
-    socketRef.current = socket;
+    const getWsUrl = () => {
+      if (typeof window === 'undefined') return 'ws://localhost:8080/ws/telemetry';
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${window.location.host}/ws/telemetry`;
+    };
 
-    socket.on('connect', () => {
-      setConnected(true);
-      // Automatically subscribe to plant:all room
-      socket.emit('subscribe:plant');
-      // Resubscribe any machines and modules previously requested
-      subscribedMachinesRef.current.forEach((machineId) => {
-        socket.emit('subscribe:machine', { machineId });
-      });
-      subscribedModulesRef.current.forEach((module) => {
-        socket.emit('subscribe:module', { module });
-      });
-    });
+    const connect = () => {
+      if (disposed) return;
+      const ws = new WebSocket(getWsUrl());
+      wsRef.current = ws;
 
-    socket.on('disconnect', () => {
-      setConnected(false);
-    });
-
-    socket.on('connect_error', (err) => {
-      console.warn('Socket telemetry connection warning:', err.message);
-      setConnected(false);
-    });
-
-    socket.on('telemetry:event', (payload: TelemetryEventPayload) => {
-      setLastEvent(payload);
-      callbacksRef.current.onEvent?.(payload);
-    });
-
-    socket.on('machine:cycle_completed', (payload: TelemetryEventPayload) => {
-      callbacksRef.current.onCycleCompleted?.(payload);
-    });
-
-    socket.on('machine:state_changed', (payload: TelemetryEventPayload) => {
-      callbacksRef.current.onStateChanged?.(payload);
-    });
-
-    socket.on('machine:fault_asserted', (payload: TelemetryEventPayload) => {
-      callbacksRef.current.onFaultAsserted?.(payload);
-    });
-
-    socket.on('machine:fault_cleared', (payload: TelemetryEventPayload) => {
-      callbacksRef.current.onFaultCleared?.(payload);
-    });
-
-    // Domain Module Real-Time Listeners
-    socket.on('packaging:unit_created', (payload) => {
-      callbacksRef.current.onPackagingUnitCreated?.(payload);
-    });
-    socket.on('packaging:reconciled', (payload) => {
-      callbacksRef.current.onPackagingReconciled?.(payload);
-    });
-
-    socket.on('maintenance:work_order_created', (payload) => {
-      callbacksRef.current.onMaintenanceWoCreated?.(payload);
-    });
-    socket.on('maintenance:work_order_updated', (payload) => {
-      callbacksRef.current.onMaintenanceWoUpdated?.(payload);
-    });
-    socket.on('mold:stroke_accumulated', (payload) => {
-      callbacksRef.current.onMoldStrokeAccumulated?.(payload);
-    });
-
-    socket.on('quality:check_recorded', (payload) => {
-      callbacksRef.current.onQualityCheckRecorded?.(payload);
-    });
-    socket.on('quality:first_piece_status_changed', (payload) => {
-      callbacksRef.current.onFirstPieceStatusChanged?.(payload);
-    });
-    socket.on('machine:interlock_state', (payload) => {
-      callbacksRef.current.onMachineInterlockState?.(payload);
-    });
-    socket.on('production:run_released', (payload) => {
-      callbacksRef.current.onProductionRunReleased?.(payload);
-    });
-
-    socket.on('materials:hopper_loaded', (payload) => {
-      callbacksRef.current.onHopperLoaded?.(payload);
-    });
-    socket.on('materials:hopper_depleted', (payload) => {
-      callbacksRef.current.onHopperDepleted?.(payload);
-    });
-    socket.on('materials:lot_stock_updated', (payload) => {
-      callbacksRef.current.onLotStockUpdated?.(payload);
-    });
-
-    socket.on('scheduling:timeline_updated', (payload) => {
-      callbacksRef.current.onSchedulingUpdated?.(payload);
-    });
-    socket.on('scheduling:order_scheduled', (payload) => {
-      callbacksRef.current.onSchedulingUpdated?.({ action: 'SCHEDULE', ...payload });
-    });
-    socket.on('scheduling:order_rescheduled', (payload) => {
-      callbacksRef.current.onSchedulingUpdated?.({ action: 'RESCHEDULE', ...payload });
-    });
-    socket.on('scheduling:order_unscheduled', (payload) => {
-      callbacksRef.current.onSchedulingUpdated?.({ action: 'UNSCHEDULE', ...payload });
-    });
-    socket.on('scheduling:changeover_updated', (payload) => {
-      callbacksRef.current.onSchedulingUpdated?.({ action: 'CHANGEOVER', ...payload });
-    });
-
-    // Periodic ping to compute live latency indicator
-    const pingInterval = setInterval(() => {
-      if (socket.connected) {
-        const start = Date.now();
-        socket.emit('ping', () => {
-          setLatencyMs(Date.now() - start);
+      ws.onopen = () => {
+        attempt = 0;
+        setConnected(true);
+        ws.send(JSON.stringify({ type: 'subscribe:plant' }));
+        subscribedMachinesRef.current.forEach((machineId) => {
+          ws.send(JSON.stringify({ type: 'subscribe:machine', machineId }));
         });
-      }
+        subscribedModulesRef.current.forEach((module) => {
+          ws.send(JSON.stringify({ type: 'subscribe:module', module }));
+        });
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        if (disposed) return;
+        const delay = Math.min(5000, 1000 * Math.pow(1.5, attempt));
+        attempt += 1;
+        reconnectTimer = setTimeout(connect, delay);
+      };
+
+      ws.onerror = () => {
+        setConnected(false);
+      };
+
+      ws.onmessage = (evt) => {
+        let msg: WsEnvelope;
+        try {
+          msg = JSON.parse(String(evt.data));
+        } catch {
+          return;
+        }
+
+        const cb = callbacksRef.current;
+        switch (msg.event) {
+          case 'pong':
+            if (typeof msg.data?.ts === 'number') {
+              setLatencyMs(Math.max(1, Date.now() - msg.data.ts));
+            }
+            break;
+          case 'telemetry:event':
+            setLastEvent(msg.data);
+            cb.onEvent?.(msg.data);
+            break;
+          case 'machine:cycle_completed':
+            cb.onCycleCompleted?.(msg.data);
+            break;
+          case 'machine:state_changed':
+            cb.onStateChanged?.(msg.data);
+            break;
+          case 'machine:fault_asserted':
+            cb.onFaultAsserted?.(msg.data);
+            break;
+          case 'machine:fault_cleared':
+            cb.onFaultCleared?.(msg.data);
+            break;
+          case 'packaging:unit_created':
+            cb.onPackagingUnitCreated?.(msg.data);
+            break;
+          case 'packaging:reconciled':
+            cb.onPackagingReconciled?.(msg.data);
+            break;
+          case 'maintenance:work_order_created':
+            cb.onMaintenanceWoCreated?.(msg.data);
+            break;
+          case 'maintenance:work_order_updated':
+            cb.onMaintenanceWoUpdated?.(msg.data);
+            break;
+          case 'mold:stroke_accumulated':
+            cb.onMoldStrokeAccumulated?.(msg.data);
+            break;
+          case 'quality:check_recorded':
+            cb.onQualityCheckRecorded?.(msg.data);
+            break;
+          case 'quality:first_piece_status_changed':
+            cb.onFirstPieceStatusChanged?.(msg.data);
+            break;
+          case 'machine:interlock_state':
+            cb.onMachineInterlockState?.(msg.data);
+            break;
+          case 'production:run_released':
+            cb.onProductionRunReleased?.(msg.data);
+            break;
+          case 'materials:hopper_loaded':
+            cb.onHopperLoaded?.(msg.data);
+            break;
+          case 'materials:hopper_depleted':
+            cb.onHopperDepleted?.(msg.data);
+            break;
+          case 'materials:lot_stock_updated':
+            cb.onLotStockUpdated?.(msg.data);
+            break;
+          case 'scheduling:timeline_updated':
+            cb.onSchedulingUpdated?.(msg.data);
+            break;
+          case 'scheduling:order_scheduled':
+            cb.onSchedulingUpdated?.({ action: 'SCHEDULE', ...msg.data });
+            break;
+          case 'scheduling:order_rescheduled':
+            cb.onSchedulingUpdated?.({ action: 'RESCHEDULE', ...msg.data });
+            break;
+          case 'scheduling:order_unscheduled':
+            cb.onSchedulingUpdated?.({ action: 'UNSCHEDULE', ...msg.data });
+            break;
+          case 'scheduling:changeover_updated':
+            cb.onSchedulingUpdated?.({ action: 'CHANGEOVER', ...msg.data });
+            break;
+        }
+      };
+    };
+
+    connect();
+
+    pingInterval = setInterval(() => {
+      sendCommand({ type: 'ping', ts: Date.now() });
     }, 10000);
 
     return () => {
-      clearInterval(pingInterval);
-      socket.disconnect();
-      socketRef.current = null;
+      disposed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (pingInterval) clearInterval(pingInterval);
+      wsRef.current?.close();
+      wsRef.current = null;
     };
-  }, []);
+  }, [sendCommand]);
 
-  const subscribeMachine = useCallback((machineId: string) => {
-    subscribedMachinesRef.current.add(machineId);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('subscribe:machine', { machineId });
-    }
-  }, []);
+  const subscribeMachine = useCallback(
+    (machineId: string) => {
+      subscribedMachinesRef.current.add(machineId);
+      sendCommand({ type: 'subscribe:machine', machineId });
+    },
+    [sendCommand],
+  );
 
-  const unsubscribeMachine = useCallback((machineId: string) => {
-    subscribedMachinesRef.current.delete(machineId);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('unsubscribe:machine', { machineId });
-    }
-  }, []);
+  const unsubscribeMachine = useCallback(
+    (machineId: string) => {
+      subscribedMachinesRef.current.delete(machineId);
+      sendCommand({ type: 'unsubscribe:machine', machineId });
+    },
+    [sendCommand],
+  );
 
-  const subscribeModule = useCallback((module: string) => {
-    subscribedModulesRef.current.add(module);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('subscribe:module', { module });
-    }
-  }, []);
+  const subscribeModule = useCallback(
+    (module: string) => {
+      subscribedModulesRef.current.add(module);
+      sendCommand({ type: 'subscribe:module', module });
+    },
+    [sendCommand],
+  );
 
-  const unsubscribeModule = useCallback((module: string) => {
-    subscribedModulesRef.current.delete(module);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('unsubscribe:module', { module });
-    }
-  }, []);
+  const unsubscribeModule = useCallback(
+    (module: string) => {
+      subscribedModulesRef.current.delete(module);
+      sendCommand({ type: 'unsubscribe:module', module });
+    },
+    [sendCommand],
+  );
 
   return {
     connected,

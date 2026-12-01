@@ -34,6 +34,30 @@ services:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
 
+  edge-go:
+    profiles: ["edge"]
+    build:
+      context: ./edge-go
+      dockerfile: Dockerfile
+    container_name: mes-edge-go
+    restart: unless-stopped
+    depends_on:
+      mssql:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    environment:
+      EDGE_GO_PORT: "${EDGE_GO_PORT:-8080}"
+      DATABASE_URL: "sqlserver://mssql:1433;database=${MSSQL_DB:-MES_DB};user=sa;password=${MSSQL_SA_PASSWORD};trustServerCertificate=true;encrypt=true"
+      MQTT_BROKER_URL: "tcp://mosquitto:1883"
+      JWT_SECRET: "${JWT_SECRET}"
+      NESTJS_BRIDGE_URL: "${NESTJS_BRIDGE_URL:-http://host.docker.internal:3000/api/v1/telemetry/internal/broadcast}"
+      INTERNAL_BRIDGE_SECRET: "${INTERNAL_BRIDGE_SECRET:-mes-internal-bridge-secret}"
+    ports:
+      - "${EDGE_GO_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   mssql_data:
     driver: local
