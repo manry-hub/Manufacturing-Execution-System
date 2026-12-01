@@ -14,6 +14,7 @@ import (
 	"mes/edge-go/internal/auth"
 	"mes/edge-go/internal/execution"
 	"mes/edge-go/internal/iam"
+	"mes/edge-go/internal/integration"
 	"mes/edge-go/internal/iot"
 	"mes/edge-go/internal/masterdata"
 	"mes/edge-go/internal/middleware"
@@ -51,6 +52,7 @@ type Dependencies struct {
 	Maintenance    *execution.MaintenanceService
 	Scheduling     *execution.SchedulingService
 	Traveler       *execution.TravelerService
+	Integration    *integration.Service
 }
 
 // RegisterRoutes mounts all API v1 endpoints with exact NestJS path parity.
@@ -1022,4 +1024,5 @@ func RegisterRoutes(r *gin.Engine, deps Dependencies) {
 	}
 
 	registerPhase6Routes(v1, auth, deps)
+	registerPhase7Routes(v1, auth, deps)
 }

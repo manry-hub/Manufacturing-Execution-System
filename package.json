@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"pnpm dev:be\" \"pnpm dev:fe\"",
     "dev:edge": "concurrently -n go,api,web -c yellow,blue,green \"pnpm dev:go\" \"EDGE_GO_ENABLED=true pnpm dev:be\" \"EDGE_GO_ENABLED=true pnpm dev:fe\"",
+    "dev:go-only": "concurrently -n go,web -c yellow,green \"pnpm dev:go\" \"EDGE_GO_ENABLED=true pnpm dev:fe\"",
     "dev:go": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/edge'",
     "dev:be": "pnpm --filter backend start:dev",
     "dev:fe": "pnpm --filter frontend dev",
