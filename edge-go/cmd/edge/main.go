@@ -12,9 +12,11 @@ import (
 	"gorm.io/driver/sqlserver"
 	"gorm.io/gorm"
 
+	"mes/edge-go/internal/analytics"
 	"mes/edge-go/internal/config"
 	"mes/edge-go/internal/handler"
 	"mes/edge-go/internal/iot"
+	"mes/edge-go/internal/oee"
 	"mes/edge-go/internal/simulator"
 	"mes/edge-go/internal/telemetry"
 )
@@ -53,6 +55,10 @@ func main() {
 	simSvc := simulator.NewService(teleSvc, selector)
 	defer simSvc.Stop()
 
+	oeeSvc := oee.NewService(db)
+	spcSvc := analytics.NewSpcService(db)
+	fmeaSvc := analytics.NewFmeaService(db)
+
 	r := gin.Default()
 	handler.RegisterRoutes(r, handler.Dependencies{
 		JWTSecret:      cfg.JWTSecret,
@@ -64,6 +70,9 @@ func main() {
 		OpcUa:          opcuaDaemon,
 		IngestSelector: selector,
 		Simulator:      simSvc,
+		OEE:            oeeSvc,
+		Spc:            spcSvc,
+		Fmea:           fmeaSvc,
 	})
 
 	srv := &http.Server{

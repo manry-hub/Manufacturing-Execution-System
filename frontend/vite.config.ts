@@ -17,6 +17,8 @@ export default defineConfig({
             '/api/v1/iot-gateway': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/telemetry': { target: edgeGoTarget, changeOrigin: true },
             '/api/v1/simulator': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/oee': { target: edgeGoTarget, changeOrigin: true },
+            '/api/v1/analytics': { target: edgeGoTarget, changeOrigin: true },
           }
         : {}),
       '/api': { target: 'http://localhost:3000', changeOrigin: true },
