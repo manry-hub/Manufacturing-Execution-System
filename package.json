@@ -6,23 +6,19 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -n api,web -c blue,green \"pnpm dev:be\" \"pnpm dev:fe\"",
-    "dev:edge": "concurrently -n go,api,web -c yellow,blue,green \"pnpm dev:go\" \"EDGE_GO_ENABLED=true pnpm dev:be\" \"EDGE_GO_ENABLED=true pnpm dev:fe\"",
-    "dev:go-only": "concurrently -n go,web -c yellow,green \"pnpm dev:go\" \"EDGE_GO_ENABLED=true pnpm dev:fe\"",
+    "dev": "concurrently -n go,web -c yellow,green \"pnpm dev:go\" \"pnpm dev:fe\"",
     "dev:go": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/edge'",
-    "dev:be": "pnpm --filter backend start:dev",
     "dev:fe": "pnpm --filter frontend dev",
-    "build": "pnpm -r build",
+    "build": "pnpm build:go && pnpm build:fe",
     "build:go": "cd edge-go && go build -o bin/edge ./cmd/edge",
-    "build:be": "pnpm --filter backend build",
     "build:fe": "pnpm --filter frontend build",
-    "lint": "pnpm -r lint",
-    "test": "pnpm -r test",
+    "lint": "pnpm --filter frontend lint",
+    "test": "pnpm test:go",
     "test:go": "cd edge-go && go test -race -count=1 ./...",
-    "mock:edge": "pnpm --filter backend mock:edge",
-    "mock:modbus": "pnpm --filter backend mock:modbus",
-    "format": "prettier --write \"{backend,frontend}/**/*.{ts,tsx,js,json,css,md}\"",
-    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules"
+    "db:migrate": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/migrate'",
+    "db:seed": "bash -c 'set -a && [ -f .env ] && source .env; set +a && cd edge-go && go run ./cmd/seed'",
+    "format": "prettier --write \"frontend/**/*.{ts,tsx,js,json,css,md}\"",
+    "clean": "pnpm -r exec rm -rf dist node_modules && rm -rf node_modules edge-go/bin"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
