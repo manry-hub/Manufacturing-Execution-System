@@ -1,6 +1,6 @@
 # Manufacturing Execution System (MES) — Injection Molding Plant
 
-Unified Manufacturing Execution System (MES) platform built for discrete injection molding manufacturing. Designed according to the **Hybrid ISA-95 Work Center Architecture**, seamlessly interconnecting multi-machine telemetry, production orders, real-time ISO 22400-2 OEE, Digital Andon dispatch, material lot genealogy, quality gates, mold preventive maintenance, and visual drag-and-drop Gantt scheduling.
+Unified Manufacturing Execution System (MES) platform built for discrete injection molding manufacturing. Designed according to the **Hybrid ISA-95 Work Center Architecture**, seamlessly interconnecting multi-machine telemetry (MQTT / OPC-UA / Modbus TCP), production orders, real-time ISO 22400-2 OEE, Digital Andon dispatch, SPC/FMEA analytics, material lot genealogy, quality gates, mold preventive maintenance, and visual drag-and-drop Gantt scheduling.
 
 ---
 
@@ -8,12 +8,13 @@ Unified Manufacturing Execution System (MES) platform built for discrete injecti
 
 | Layer | Technologies |
 |---|---|
-| **Monorepo** | [pnpm workspaces](https://pnpm.io/), Node.js $\ge 20$, [Oxlint](https://oxc.rs/) (0 warnings/errors) |
-| **Backend** | [NestJS 12](https://nestjs.com/) (TypeScript ESM), [Socket.IO](https://socket.io/) Gateway |
-| **Database & ORM** | [Microsoft SQL Server 2022](https://www.microsoft.com/sql-server/) (Docker), [Prisma ORM 6](https://www.prisma.io/) |
+| **Monorepo** | [pnpm workspaces](https://pnpm.io/), Node.js $\ge 20$, [Oxlint](https://oxc.rs/) (frontend) |
+| **Backend** | [Go 1.25](https://go.dev/) (`backend/`), [Gin](https://gin-gonic.com/), [Gorilla WebSocket](https://github.com/gorilla/websocket), [Paho MQTT](https://github.com/eclipse/paho.mqtt.golang), [gopcua](https://github.com/gopcua/opcua), [simonvetter/modbus](https://github.com/simonvetter/modbus) |
+| **Database & Migrations** | [Microsoft SQL Server 2022](https://www.microsoft.com/sql-server/) (Docker), [GORM](https://gorm.io/) (`gorm.io/driver/sqlserver`), SQL migrations (`backend/migrations/` + `cmd/migrate`) |
+| **Message Broker** | [Eclipse Mosquitto 2.0](https://mosquitto.org/) (MQTT over TCP `:1883`, WebSockets `:9001`) |
 | **Frontend** | [React 19](https://react.dev/), [Vite 8](https://vitejs.dev/), [Tailwind CSS 4](https://tailwindcss.com/), [Lucide React](https://lucide.dev/) |
 | **Design System** | [Atlassian Design System](https://atlassian.design/) tokens (Neutral `#292A2E`, Brand `#1868DB`, WCAG AA) |
-| **Testing** | [Vitest](https://vitest.dev/) (Unit/Integration, 16 suites / 76 passing tests), [Playwright](https://playwright.dev/) (E2E) |
+| **Testing** | `go test -race -count=1 ./...` (Go unit/integration suites with `testify` & `goleak`) |
 
 ---
 
@@ -21,9 +22,10 @@ Unified Manufacturing Execution System (MES) platform built for discrete injecti
 
 Before starting, ensure you have the following installed on your workstation:
 
+- **Go**: `1.25.x` or later (`go version`)
 - **Node.js**: `v20.x` or later (`node -v`)
 - **pnpm**: `v9.x` or later (`pnpm -v`, project specifies `pnpm@12.6.0`)
-- **Docker & Docker Compose**: For running the local Microsoft SQL Server 2022 instance (`docker compose version`)
+- **Docker & Docker Compose**: For running the local Microsoft SQL Server 2022 and Eclipse Mosquitto containers (`docker compose version`)
 
 ---
 
@@ -38,8 +40,11 @@ Follow these step-by-step instructions to get the entire MES running locally:
 git clone https://github.com/manry-hub/Manufacturing-Execution-System.git
 cd Manufacturing-Execution-System
 
-# Install all workspace dependencies
+# Install workspace JS dependencies
 pnpm install
+
+# Download Go module dependencies
+cd backend && go mod download && cd ..
 ```
 
 ### 2. Configure Environment Variables
@@ -59,54 +64,62 @@ MSSQL_PORT=1433
 MSSQL_DB=MES_DB
 DATABASE_URL="sqlserver://localhost:1433;database=MES_DB;user=sa;password=YourStrong!Password2026;trustServerCertificate=true;encrypt=true"
 
-# Backend & JWT
-PORT=3000
+# Go Backend & JWT
+EDGE_GO_PORT=8080
+EDGE_GO_URL=http://localhost:8080
 JWT_SECRET=mes_dev_super_secret_jwt_key_at_least_32_characters_long
 JWT_EXPIRATION=8h
+
+# Industrial IoT Gateway (MQTT Broker / Euromap 77)
+MQTT_ENABLED=true
+MQTT_BROKER_URL=mqtt://localhost:1883
+MQTT_PORT=1883
 
 # Frontend Port
 VITE_PORT=5173
 ```
 
-### 3. Start Database Container (MS SQL Server 2022)
+### 3. Start Infrastructure Containers (MS SQL Server 2022 & Mosquitto)
 
-Start the local database container via Docker Compose:
+Start the local database and MQTT broker containers via Docker Compose:
 
 ```bash
-docker compose up -d
+docker compose up -d mssql mosquitto
 ```
 
-Verify the container is healthy:
+Verify the containers are healthy:
 
 ```bash
-docker ps --filter name=mes-mssql
+docker ps --filter name=mes-
 ```
 
-### 4. Push Schema & Seed Initial Master Data
+*(Alternatively, run `docker compose up -d` to also build and start the containerized `mes-backend` service.)*
 
-Synchronize the Prisma schema with SQL Server and populate initial master data (plants, 10 injection machines, molds, products, changeover matrix, backlog orders, and demo users):
+### 4. Run SQL Migrations & Seed Initial Master Data
+
+Apply the SQL Server migrations in `backend/migrations/` and populate initial master data (plants, areas, 10 injection machines, molds, products, changeover matrix, backlog orders, RBAC roles/permissions, and demo users):
 
 ```bash
-# Push schema to database
-pnpm --filter backend exec prisma db push
+# Apply SQL Server migrations
+pnpm db:migrate
 
 # Populate seed data
-pnpm --filter backend exec prisma db seed
+pnpm db:seed
 ```
 
 ### 5. Launch the Development Servers
 
-You can start both backend and frontend concurrently using the root script:
+You can start both the Go backend and Vite frontend concurrently using the root script:
 
 ```bash
-# Run both Backend (:3000) and Frontend (:5173) concurrently
+# Run both Go Backend (:8080) and Frontend (:5173) concurrently
 pnpm dev
 ```
 
 Alternatively, run them in separate terminal tabs:
 
 ```bash
-# Terminal 1: NestJS Backend API & Simulator Engine
+# Terminal 1: Go Backend API, IoT Gateway & Simulator Engine
 pnpm dev:be
 
 # Terminal 2: Vite Frontend Application
@@ -119,16 +132,17 @@ pnpm dev:fe
 
 | Service | URL / Port | Description |
 |---|---|---|
-| **Frontend Web HMI** | [http://localhost:5173](http://localhost:5173) | Interactive shop floor dashboard & Gantt board |
-| **Backend REST API** | [http://localhost:3000/api/v1](http://localhost:3000/api/v1) | NestJS RESTful API endpoints |
-| **WebSocket Telemetry** | `ws://localhost:3000/telemetry` | Socket.IO real-time machine event stream |
-| **MS SQL Server** | `localhost:1433` | Relational database (SA user) |
+| **Frontend Web HMI** | [http://localhost:5173](http://localhost:5173) | Interactive shop floor dashboard & Gantt board (proxies `/api` and `/ws` to `:8080`) |
+| **Go Backend REST API** | [http://localhost:8080/api/v1](http://localhost:8080/api/v1) | Gin RESTful API endpoints & `/health` check |
+| **WebSocket Telemetry** | `ws://localhost:8080/ws/telemetry` | Native WebSocket real-time machine event stream |
+| **MS SQL Server** | `localhost:1433` | Relational database (`sa` user) |
+| **Mosquitto MQTT** | `mqtt://localhost:1883` | Industrial IoT MQTT broker (`ws://localhost:9001` for MQTT over WS) |
 
 ---
 
 ## 👥 Default Roles & Test Credentials
 
-The system comes pre-seeded with canonical manufacturing roles. You can test role-based views using the role switcher dropdown in the sidebar:
+The system comes pre-seeded with canonical manufacturing roles. You can test role-based views using the login screen or role switcher:
 
 | Role | Username | Password | Scope / Permissions |
 |---|---|---|---|
@@ -137,7 +151,7 @@ The system comes pre-seeded with canonical manufacturing roles. You can test rol
 | **Technician** | `technician` | `Password123!` | Maintenance work orders, mold PM reset, fault diagnostics |
 | **Planner** | `planner` | `Password123!` | Production orders, Gantt drag-and-drop scheduling, mold matrix |
 | **Quality** | `quality` | `Password123!` | First-piece approval checks, inspection plans, quarantine |
-| **Admin** | `admin` | `Password123!` | Full administrative access, audit logs, system configuration |
+| **Admin** | `admin` | `Password123!` | Full administrative access, IAM/RBAC, audit logs, system configuration |
 
 ---
 
@@ -145,14 +159,15 @@ The system comes pre-seeded with canonical manufacturing roles. You can test rol
 
 | Command | Description |
 |---|---|
-| `pnpm dev` | Starts backend and frontend concurrently with live reloading |
-| `pnpm dev:be` | Starts only the NestJS backend in watch mode |
+| `pnpm dev` | Starts Go backend (`:8080`) and Vite frontend (`:5173`) concurrently |
+| `pnpm dev:be` | Starts only the Go backend (`go run ./cmd/edge`) |
 | `pnpm dev:fe` | Starts only the Vite frontend dev server |
-| `pnpm lint` | Runs ultra-fast Oxlint across all TypeScript and TSX files |
-| `pnpm test` | Executes all 16 Vitest backend unit and integration test suites |
-| `pnpm build` | Compiles both backend NestJS distribution and frontend Vite client |
-| `pnpm --filter backend exec prisma studio` | Opens Prisma Studio web UI at `http://localhost:5555` |
-| `pnpm format` | Formats codebase using Prettier |
+| `pnpm db:migrate` | Runs SQL Server migrations (`go run ./cmd/migrate`) |
+| `pnpm db:seed` | Seeds initial master data and demo users (`go run ./cmd/seed`) |
+| `pnpm lint` | Runs Oxlint across frontend TypeScript/TSX files |
+| `pnpm test` | Executes all Go tests with race detector (`go test -race -count=1 ./...`) |
+| `pnpm build` | Builds Go binary (`backend/bin/edge`) and frontend Vite bundle |
+| `pnpm format` | Formats frontend codebase using Prettier |
 
 ---
 
@@ -160,43 +175,43 @@ The system comes pre-seeded with canonical manufacturing roles. You can test rol
 
 ```text
 ├── backend/
-│   ├── prisma/
-│   │   ├── schema.prisma       # MS SQL Server relational schema
-│   │   └── seed.ts             # Deterministic seed data (molds, machines, backlog)
-│   ├── src/
-│   │   ├── common/             # Guards (JWT, RBAC), filters, interceptors
-│   │   ├── database/           # Prisma service integration
-│   │   └── modules/
-│   │       ├── andon/          # Digital Andon ticketing & dispatch
-│   │       ├── auth/           # JWT authentication & user accounts
-│   │       ├── maintenance/    # Mold stroke tracking & PM work orders
-│   │       ├── master-data/    # Machines, molds, products, areas, plants
-│   │       ├── materials/      # Raw resin lot management & genealogy
-│   │       ├── oee/            # ISO 22400-2 OEE calculation engine
-│   │       ├── packaging/      # Carton packaging units & reconciliation
-│   │       ├── production/     # Production orders, operations, runs
-│   │       ├── quality/        # Inspection plans, sample checks, first-piece
-│   │       ├── scheduling/     # Visual Gantt, cycle calculation, changeover matrix
-│   │       ├── simulator/      # 10 virtual injection molding machines simulator
-│   │       └── telemetry/      # Ingestion service & Socket.IO gateway
-│   └── test/                   # Integration and E2E test specs
+│   ├── cmd/
+│   │   ├── edge/               # Main Go HTTP/WebSocket API & IoT/Simulator entrypoint
+│   │   ├── migrate/            # SQL Server migration runner CLI
+│   │   └── seed/               # Deterministic database seeder CLI
+│   ├── internal/
+│   │   ├── analytics/          # SPC, FMEA, cycle-time distribution analytics
+│   │   ├── andon/              # Digital Andon ticketing, MTTR & Pareto analytics
+│   │   ├── audit/              # Audit log trail & query endpoints
+│   │   ├── auth/               # JWT authentication & user accounts
+│   │   ├── config/             # Environment configuration loader
+│   │   ├── execution/          # Production orders, scheduling, quality, maintenance, materials, packaging
+│   │   ├── handler/            # Gin HTTP & WebSocket route registration
+│   │   ├── iam/                # Hierarchical RBAC, scope nodes & permission checks
+│   │   ├── integration/        # ERP/WMS integration adapters & sync logs
+│   │   ├── iot/                # MQTT, OPC-UA, Modbus TCP & Euromap 77 gateway
+│   │   ├── masterdata/         # Plants, areas, machines, molds, products, shift calendars
+│   │   ├── middleware/         # Auth, RBAC, CORS & request middleware
+│   │   ├── migrate/            # SQL migration runner package
+│   │   ├── model/              # GORM domain models
+│   │   ├── oee/                # ISO 22400-2 OEE calculation engine
+│   │   ├── simulator/          # 10 virtual injection molding machines simulator
+│   │   ├── telemetry/          # Telemetry ingestion & persistence pipeline
+│   │   └── ws/                 # Native Gorilla WebSocket hub
+│   ├── migrations/             # Ordered MS SQL Server DDL scripts (001–003)
+│   ├── Dockerfile              # Multi-stage Go container image
+│   └── go.mod                  # Go module definition (mes/backend, Go 1.25)
 ├── frontend/
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── andon/          # Digital Andon triage board
-│   │   │   ├── layout/         # Atlassian nested sidebar & navigation
-│   │   │   ├── machines/       # Shop floor grid & machine detail views
-│   │   │   ├── maintenance/    # Tooling PM & mold work orders
-│   │   │   ├── materials/      # Resin lots & genealogy view
-│   │   │   ├── oee/            # OEE scorecards & downtime Pareto charts
-│   │   │   ├── packaging/      # Packaging station & shot-to-pack reconciliation
-│   │   │   ├── production/     # Production orders & run management
-│   │   │   ├── quality/        # Quality gates & first-piece inspection
-│   │   │   └── scheduling/     # Visual Gantt timeline with Drag & Drop
-│   │   ├── services/           # Typed API service & Socket.IO client
+│   │   ├── components/         # Feature UI modules (admin, analytics, andon, iam, integration,
+│   │   │                       # layout, machines, maintenance, materials, oee, packaging,
+│   │   │                       # production, quality, scheduling, traveler, common)
+│   │   ├── hooks/              # Native WebSocket telemetry & React hooks
+│   │   ├── pages/              # Route-level views
+│   │   ├── services/           # Typed REST API client
 │   │   └── types/              # Domain TypeScript interfaces
 ├── .agent-knowledge/           # Dynamic workflows, task reports, architecture docs
-├── docker-compose.yml          # Microsoft SQL Server 2022 service
+├── docker-compose.yml          # MS SQL Server 2022, Mosquitto MQTT & Go Backend services
 └── package.json                # Monorepo scripts & workspaces
 ```
 
@@ -207,13 +222,13 @@ The system comes pre-seeded with canonical manufacturing roles. You can test rol
 To verify that your local environment is completely healthy:
 
 ```bash
-# 1. Run linter (must report 0 warnings and 0 errors)
+# 1. Run Go backend test suite with race detector
+pnpm test
+
+# 2. Run frontend linter
 pnpm lint
 
-# 2. Run backend test suite (all 76 tests should pass)
-pnpm --filter backend test
-
-# 3. Test production build
+# 3. Test full production build (Go binary + Vite client)
 pnpm build
 ```
 
